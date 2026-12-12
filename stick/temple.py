@@ -49,7 +49,7 @@ COL = {"FEAR": (70, 226, 120), "DIS": (70, 160, 255), "OBS": (255, 64, 64), "MOT
 COURAGE = (255, 146, 40)
 GREY = (130, 132, 142)
 NAME = {"FEAR": "FEAR", "DIS": "DISCIPLINE", "OBS": "OBSESSION", "MOT": "MOTIVATION"}
-ZL = {"FEAR": -170.0, "DIS": -60.0, "OBS": 70.0, "MOT": 180.0}     # lanes; FEAR nearest the camera
+ZL = {"FEAR": -70.0, "DIS": -20.0, "OBS": 30.0, "MOT": 80.0}       # side view: nearly one line, FEAR in front
 ZW = 330.0                   # corridor half width
 BACKZ = 360.0                # the back wall
 
@@ -62,7 +62,7 @@ WALL_X, WALL_H = 2250.0, 420.0
 GATE_X = 2900.0
 EXIT_X = 3150.0
 RB = 170.0                                   # the boulder
-BZ = -80.0                                   # its lane
+BZ = 40.0                                    # its lane (behind them)
 SMASH = 5.1                                  # crusher 1 comes down on it
 
 # ---------------------------------------------------------------- the story (story seconds)
@@ -190,16 +190,16 @@ def S_(t0, t1, kind, *a):
 
 Y2 = WALL_H
 PLANS = {
-    "OBS": [S_(0.0, 2.25, "run", 0, 1575, 0), S_(2.25, 3.05, "jump", 1575, 0), S_(3.05, 3.6, "run", 1813, 2200, 0),
+    "OBS": [S_(0.0, 2.25, "run", 170, 1575, 0), S_(2.25, 3.05, "jump", 1575, 0), S_(3.05, 3.6, "run", 1813, 2200, 0),
             S_(3.6, 5.0, "climb", WALL_X - 40, 0, Y2), S_(5.0, 5.3, "over", WALL_X - 10, Y2), S_(5.3, 6.6, "run", WALL_X + 30, EXIT_X + 60, Y2),
             S_(6.6, 99, "stand", EXIT_X + 60, Y2, JOY, -math.pi / 2)],
-    "MOT": [S_(0.0, 2.46, "run", 0, 1575, 0), S_(2.46, 3.26, "jump", 1575, 0), S_(3.26, 3.8, "run", 1813, 2120, 0),
+    "MOT": [S_(0.0, 2.46, "run", 95, 1575, 0), S_(2.46, 3.26, "jump", 1575, 0), S_(3.26, 3.8, "run", 1813, 2120, 0),
             S_(3.8, 99, "sit", 2120, 0)],
-    "DIS": [S_(0.0, 1.3, "run", 0, 660, 0), S_(1.3, NOW, "stand", 660, 0, IDLE, 0.0),
-            S_(NOW, NOW + 0.28, "stand", 660, 0, POINT, 0.0),
-            S_(NOW + 0.28, F_EDGE - 0.05, "run", 660, 1575, 0), S_(F_EDGE - 0.05, D_JUMP, "stand", 1575, 0, POINT, 0.0),
-            S_(D_JUMP, D_JUMP + 0.8, "jump", 1575, 0), S_(D_JUMP + 0.8, 7.9, "stand", 1813, 0, IDLE, math.pi),
-            S_(7.9, D_CLIMB0, "run", 1813, WALL_X - 40, 0), S_(D_CLIMB0, D_CLIMB1, "climb", WALL_X - 40, 0, Y2),
+    "DIS": [S_(0.0, 1.3, "run", 40, 720, 0), S_(1.3, NOW, "stand", 720, 0, IDLE, 0.0),
+            S_(NOW, NOW + 0.28, "stand", 720, 0, POINT, 0.0),
+            S_(NOW + 0.28, F_EDGE - 0.05, "run", 720, 1590, 0), S_(F_EDGE - 0.05, D_JUMP, "stand", 1590, 0, POINT, 0.0),
+            S_(D_JUMP, D_JUMP + 0.8, "jump", 1590, 0), S_(D_JUMP + 0.8, 7.9, "stand", 1830, 0, IDLE, math.pi),
+            S_(7.9, D_CLIMB0, "run", 1830, WALL_X - 40, 0), S_(D_CLIMB0, D_CLIMB1, "climb", WALL_X - 40, 0, Y2),
             S_(D_CLIMB1, D_CLIMB1 + 0.35, "over", WALL_X - 10, Y2), S_(D_CLIMB1 + 0.35, 13.7, "stand", WALL_X + 40, Y2, POINT, math.pi),
             S_(13.7, 14.6, "run", WALL_X + 40, 2780, Y2), S_(14.6, D_DIVE0, "stand", 2780, Y2, POINT, 0.0),
             S_(D_DIVE0, D_DIVE1, "duck", 2780, 3020, Y2), S_(D_DIVE1, 17.6, "run", 3020, EXIT_X - 20, Y2),
@@ -235,44 +235,46 @@ def focus(who, s, dx=80.0, dy=0.0):
     return np.array([p["hip"][0] + dx, p["hip"][1] + dy, p["hip"][2]])
 
 
-SHOTS = [   # (from, target fn, yaw, dist, pitch, cut?)
-    (0.0, lambda s: (focus("DIS", s, 220) + focus("OBS", s, 220)) / 2 + np.array([0, 40, 0]), -0.5, 1150, 0.12, False),
-    (1.0, lambda s: focus("OBS", s, 140, 40), 0.55, 1000, 0.14, False),
-    (2.1, lambda s: np.array([470.0, 170.0, -100.0]), -0.5, 1450, 0.12, False),
-    (NOW - 0.1, lambda s: focus("FEAR", s, 140, 40), 0.48, 950, 0.14, False),
-    (SMASH - 0.3, lambda s: np.array([820.0, 170.0, 0.0]), -0.55, 1250, 0.1, False),
-    (F_EDGE - 0.1, lambda s: np.array([1640.0, 130.0, -90.0]), 0.3, 1000, 0.2, False),
-    (F_JUMP - 0.1, lambda s: focus("FEAR", s, 60, 30), -0.35, 850, 0.12, False),
-    (D_CLIMB0, lambda s: np.array([2160.0, 260.0, -40.0]), 0.18, 1350, 0.1, False),
-    (FIRST0 + 0.3, lambda s: np.array([EXIT_X, Y2 + 170, 60.0]), -0.32, 800, 0.08, True),
-    (FIRST1, lambda s: np.array([2170.0, 320.0, -80.0]), 0.25, 1300, 0.1, True),
-    (12.0, lambda s: focus("FEAR", s, 10, 80), 0.55, 820, -0.12, False),
-    (F_CLIMB1 + 0.2, lambda s: np.array([2800.0, Y2 + 150, -90.0]), -0.5, 1150, 0.1, False),
-    (COURAGE_T - 0.1, lambda s: focus("FEAR", s, 40, 60), -0.3, 650, 0.08, False),
-    (F_DIVE0 - 0.05, lambda s: np.array([2860.0, Y2 + 140, -110.0]), -1.05, 1050, 0.1, False),
-    (17.5, lambda s: np.array([EXIT_X - 40, Y2 + 170, 0.0]), -0.35, 1100, 0.1, False),
+SHOTS = [   # (from, target fn, zoom, cut?) - a flat side view that follows the action, like a side-scroller
+    (0.0, lambda s: (focus("DIS", s, 160) + focus("OBS", s, 160)) / 2 + np.array([0, 60, 0]), 1.2, False),
+    (1.0, lambda s: focus("OBS", s, 160, 60), 1.35, False),
+    (2.1, lambda s: np.array([420.0, 230.0, 0.0]), 0.95, False),
+    (NOW - 0.1, lambda s: focus("FEAR", s, 170, 60), 1.3, False),
+    (SMASH - 0.3, lambda s: np.array([760.0, 260.0, 0.0]), 1.0, False),
+    (F_EDGE - 0.1, lambda s: np.array([1660.0, 160.0, 0.0]), 1.2, False),
+    (F_JUMP - 0.1, lambda s: focus("FEAR", s, 80, 60), 1.3, False),
+    (D_CLIMB0, lambda s: np.array([2130.0, 330.0, 0.0]), 0.95, False),
+    (FIRST0 + 0.3, lambda s: np.array([EXIT_X, Y2 + 190, 0.0]), 1.45, True),
+    (FIRST1, lambda s: np.array([2150.0, 330.0, 0.0]), 0.95, True),
+    (12.0, lambda s: focus("FEAR", s, 40, 80), 1.25, False),
+    (F_CLIMB1 + 0.2, lambda s: np.array([2760.0, Y2 + 190, 0.0]), 1.1, False),
+    (COURAGE_T - 0.1, lambda s: focus("FEAR", s, 40, 80), 1.75, False),
+    (F_DIVE0 - 0.05, lambda s: np.array([2900.0, Y2 + 170, 0.0]), 1.2, False),
+    (17.5, lambda s: np.array([EXIT_X - 60, Y2 + 190, 0.0]), 1.15, False),
 ]
+CAM_F = 4200.0
 
 
 def shot_params(i, s):
-    t0, fn, yaw, dist, pitch, _ = SHOTS[i]
+    t0, fn, zoom, _ = SHOTS[i]
     v = s - t0
-    return np.asarray(fn(s), float), yaw + 0.03 * v, dist * (1 - 0.02 * v), pitch
+    return np.asarray(fn(s), float), zoom * (1 + 0.025 * v)
 
 
 def camera(s):
     i = max(j for j in range(len(SHOTS)) if SHOTS[j][0] <= s)
-    tgt, yaw, dist, pitch = shot_params(i, s)
-    if i > 0 and not SHOTS[i][5]:
-        k = smooth(clamp((s - SHOTS[i][0]) / 0.45))
+    tgt, zoom = shot_params(i, s)
+    if i > 0 and not SHOTS[i][3]:
+        k = smooth(clamp((s - SHOTS[i][0]) / 0.5))
         if k < 1:
-            t2, y2, d2, p2 = shot_params(i - 1, s)
-            tgt, yaw, dist, pitch = t2 + (tgt - t2) * k, lerp(y2, yaw, k), lerp(d2, dist, k), lerp(p2, pitch, k)
+            t2, z2 = shot_params(i - 1, s)
+            tgt, zoom = t2 + (tgt - t2) * k, lerp(z2, zoom, k)
     sh = shake(s)
     if sh > 0.3:
         rng = np.random.default_rng(int(s * 240))
         tgt = tgt + np.array([rng.uniform(-sh, sh), rng.uniform(-sh, sh), 0.0])
-    return PCam(tuple(tgt), yaw, pitch, dist, 1500, W, H, 0.6)
+    tgt = np.array([tgt[0], tgt[1], 0.0])
+    return PCam(tuple(tgt), 0.0, 0.03, CAM_F / zoom, CAM_F, W, H, 0.58)
 
 
 def shake(s):
@@ -331,21 +333,34 @@ def draw_temple(st, cam, s):
             line(d, [P3_(cam, xx, 0, -ZW - 300), P3_(cam, xx, 0, BACKZ)], PAL["tile"] + (255,), 2)
         for zz in np.arange(-ZW - 300, BACKZ, 110):
             line(d, [P3_(cam, x0, 0, zz), P3_(cam, x1, 0, zz)], PAL["tile"] + (255,), 2)
+    # the floor's front face (a side view sees it), broken by the gap
+    FZ = -ZW - 300
+    for x0, x1, y in ((-1600, GAP0, 0.0), (GAP1, WALL_X, 0.0)):
+        quad(d, cam, [(x0, y, FZ), (x1, y, FZ), (x1, -900, FZ), (x0, -900, FZ)], STONE_D)
+        for yy in np.arange(y - 70, -900, -70):
+            line(d, [P3_(cam, x0, yy, FZ - 1), P3_(cam, x1, yy, FZ - 1)], PAL["mortar"] + (255,), 2)
+            off = 70 if int(-yy / 70) % 2 else 0
+            for xx in np.arange(x0 + off, x1, 140):
+                line(d, [P3_(cam, xx, yy, FZ - 1), P3_(cam, xx, yy + 70, FZ - 1)], PAL["mortar"] + (255,), 2)
+        line(d, [P3_(cam, x0, y, FZ - 2), P3_(cam, x1, y, FZ - 2)], PAL["crush_e"] + (255,), 4)
     # the gap: a deep dark pit
-    quad(d, cam, [(GAP0, 0, -ZW - 300), (GAP0, -600, -ZW - 300), (GAP0, -600, BACKZ), (GAP0, 0, BACKZ)], PAL["pit0"])
-    quad(d, cam, [(GAP1, 0, -ZW - 300), (GAP1, -600, -ZW - 300), (GAP1, -600, BACKZ), (GAP1, 0, BACKZ)], PAL["pit1"])
-    quad(d, cam, [(GAP0, -600, -ZW - 300), (GAP1, -600, -ZW - 300), (GAP1, -600, BACKZ), (GAP0, -600, BACKZ)], (255, 96, 24))
-    pts = [cam.pt(np.array([(GAP0 + GAP1) / 2, -560, zz])) for zz in np.arange(-ZW - 200, BACKZ, 140) if cam.depth(np.array([(GAP0 + GAP1) / 2, -560, zz])) > 40]
-    if pts:
-        glow_at(st, pts, 160 * cam.scale_at(np.array([(GAP0 + GAP1) / 2, -300, 0])), (255, 110, 30), 140, blur=1.0)
+    PD = -360.0
+    quad(d, cam, [(GAP0, 0, BACKZ), (GAP1, 0, BACKZ), (GAP1, PD, BACKZ), (GAP0, PD, BACKZ)], PAL["pit0"])
+    quad(d, cam, [(GAP0, 0, -ZW - 300), (GAP0, PD, -ZW - 300), (GAP0, PD, BACKZ), (GAP0, 0, BACKZ)], PAL["pit0"])
+    quad(d, cam, [(GAP1, 0, -ZW - 300), (GAP1, PD, -ZW - 300), (GAP1, PD, BACKZ), (GAP1, 0, BACKZ)], PAL["pit1"])
+    quad(d, cam, [(GAP0, PD, -ZW - 300), (GAP1, PD, -ZW - 300), (GAP1, PD, BACKZ), (GAP0, PD, BACKZ)], (255, 96, 24))
+    for k in range(7):                                   # bubbling lava
+        xx = GAP0 + 20 + k * 24
+        hgt = 26 + 18 * math.sin(s * 3 + k * 1.7)
+        quad(d, cam, [(xx - 14, PD, -ZW - 299), (xx + 14, PD, -ZW - 299), (xx, PD + hgt, -ZW - 299)], (255, 180, 60))
+    c = np.array([(GAP0 + GAP1) / 2, PD + 40, -ZW - 300])
+    glow_at(st, [cam.pt(c)], 260 * cam.scale_at(c), (255, 110, 30), 170, blur=1.0)
     # the wall and the upper floor
     cuboid(d, cam, WALL_X, 4200, -400, WALL_H, -ZW - 300, BACKZ, STONE)
     for yy in np.arange(0, WALL_H, 70):
         line(d, [P3_(cam, WALL_X - 1, yy, -ZW - 300), P3_(cam, WALL_X - 1, yy, BACKZ)], PAL["mortar"] + (255,), 2)
-    for z in ZL.values():           # carved hand holds
-        for yy in np.arange(40, WALL_H - 10, 46):
-            a, b = P3_(cam, WALL_X - 2, yy, z - 26), P3_(cam, WALL_X - 2, yy, z + 26)
-            line(d, [a, b], PAL["hold"] + (255,), max(2, 7 * cam.scale_at(np.array([WALL_X, yy, z]))))
+    for yy in np.arange(40, WALL_H - 10, 46):                 # stone hand holds sticking out of the wall
+        cuboid(d, cam, WALL_X - 16, WALL_X, yy - 6, yy + 6, -ZW - 300, BACKZ, PAL["crush"])
     for xx in np.arange(WALL_X, 4200, 120):
         line(d, [P3_(cam, xx, WALL_H, -ZW - 300), P3_(cam, xx, WALL_H, BACKZ)], PAL["tile"] + (255,), 2)
     # the exit: golden daylight beyond the gate
@@ -438,23 +453,19 @@ def draw_boulder(st, cam, s):
 
 
 def draw_gate(st, cam, s):
+    """a heavy stone door with spikes along its bottom edge, coming down"""
     d = ImageDraw.Draw(st)
     gy = WALL_H + gate_gap(s)
-    top = WALL_H + 380
-    cuboid(d, cam, GATE_X - 30, GATE_X + 30, WALL_H, top + 120, -ZW - 60, -ZW, STONE)
-    cuboid(d, cam, GATE_X - 30, GATE_X + 30, WALL_H, top + 120, ZW, ZW + 60, STONE)
-    cuboid(d, cam, GATE_X - 40, GATE_X + 40, top, top + 120, -ZW - 60, ZW + 60, STONE)
-    bars = (40, 36, 32, 255)
-    hl = (110, 100, 88, 255)
-    for zz in np.arange(-ZW + 20, ZW, 48):
-        a, b = P3_(cam, GATE_X, top, zz), P3_(cam, GATE_X, gy, zz)
-        w = max(2, 12 * cam.scale_at(np.array([GATE_X, gy, zz])))
-        line(d, [a, b], bars, w)
-        line(d, [a, b], hl, max(1, w * 0.3))
-        c = P3_(cam, GATE_X, gy - 30, zz)
-        poly(d, [P3_(cam, GATE_X - 8, gy, zz - 10), c, P3_(cam, GATE_X + 8, gy, zz + 10)], (180, 176, 168, 255))
-    for yy in np.arange(gy + 40, top, 90):
-        line(d, [P3_(cam, GATE_X, yy, -ZW), P3_(cam, GATE_X, yy, ZW)], bars, max(2, 12 * cam.scale_at(np.array([GATE_X, yy, 0]))))
+    top = WALL_H + 1100
+    cuboid(d, cam, GATE_X - 36, GATE_X + 36, gy + 24, top, -ZW - 300, BACKZ, PAL["crush"], PAL["crush_e"] + (255,))
+    for yy in np.arange(gy + 90, top, 90):
+        line(d, [P3_(cam, GATE_X - 36, yy, -ZW - 301), P3_(cam, GATE_X + 36, yy, -ZW - 301)], PAL["mortar"] + (255,), 3)
+    for xo in (-24, 0, 24):
+        a_, b_ = P3_(cam, GATE_X + xo - 10, gy + 24, -ZW - 301), P3_(cam, GATE_X + xo + 10, gy + 24, -ZW - 301)
+        c_ = P3_(cam, GATE_X + xo, gy, -ZW - 301)
+        poly(d, [a_, c_, b_], (210, 214, 220, 255))
+    for zc in (-ZW + 40, ZW - 40):     # chains
+        line(d, [P3_(cam, GATE_X, top, zc), P3_(cam, GATE_X, top + 600, zc)], PAL["dark"] + (255,), 6)
 
 
 # ---------------------------------------------------------------- people
@@ -500,13 +511,27 @@ def expr_of(who, kind, s):
     return "determined"
 
 
+BONES = [("neck", "hip"), ("hip", "kl"), ("kl", "fl"), ("hip", "kr"), ("kr", "fr"), ("neck", "el"), ("el", "hl"), ("neck", "er"), ("er", "hr")]
+
+
+def neon(st, sp, sc, col):
+    """a bright outline in the character's colour, just outside the body - the neon look"""
+    d = ImageDraw.Draw(st)
+    bright = tuple(min(255, int(c * 1.15 + 40)) for c in col)
+    w = 21 * sc + 9 * sc
+    for a, b in BONES:
+        line(d, [sp[a], sp[b]], bright + (255,), w)
+    hx, hy = sp["head"]
+    ell(d, hx, hy, 31 * sc + 4.5 * sc, 31 * sc + 4.5 * sc, bright + (255,))
+
+
 def draw_person(st, cam, who, p, kind, s):
     sp = cam.pose(p)
     sc = S * cam.scale_at(p["hip"])
     g = sc / S
     col = colour_of(who, s)
     hot = 1.0 + (1.2 * max(0.0, 1 - abs(s - COURAGE_T - 0.2) / 0.6) if who == "FEAR" else 0.0)
-    glow_at(st, [sp[j] for j in ("head", "neck", "hip", "hl", "hr", "fl", "fr", "kl", "kr")], 26 * sc, col, int(min(255, 120 * hot)), blur=0.7)
+    glow_at(st, [sp[j] for j in ("head", "neck", "hip", "hl", "hr", "fl", "fr", "kl", "kr")], 20 * sc, col, int(min(255, 150 * hot)), blur=0.6)
     if who == "OBS" and kind == "run":                 # a red streak behind him
         a0 = np.array(cam.pt(p["hip"]))
         a1 = np.array(cam.pt(p["hip"] + np.array([100.0, 0.0, 0.0])))
@@ -516,8 +541,8 @@ def draw_person(st, cam, who, p, kind, s):
         for k in range(5):
             o = a0 + nv * (k - 2) * 14 * g - v * 30 * g
             line(ImageDraw.Draw(st), [tuple(o), tuple(o - v * (90 + 30 * k) * g)], (255, 80, 60, int(150 - 20 * k)), max(2, 5 * g))
-    body = tuple(int(lerp(c, 255, 0.35)) for c in col)
-    figure(st, sp, sc * 1.1, light=(0.4, -0.9), body=body)
+    neon(st, sp, sc * 1.1, col)
+    figure(st, sp, sc * 1.1, light=(0.4, -0.9), body=col)
     f = 1 if sp["head"][0] >= sp["neck"][0] - 2 else -1
     big_face(st, sp, expr_of(who, kind, s), f, s, g)
     return sp, g

@@ -284,9 +284,21 @@ def shake(s):
 
 
 # ---------------------------------------------------------------- the temple
-STONE = (92, 74, 56)
-STONE_D = (60, 48, 38)
-FLOOR = (66, 54, 42)
+PALETTES = {      # the temple's look; the characters keep their own colours
+    "brown": dict(stone=(92, 74, 56), stone_d=(60, 48, 38), floor=(66, 54, 42), mortar=(40, 30, 24), tile=(58, 46, 36), hold=(28, 20, 16),
+                  pit0=(30, 22, 18), pit1=(46, 36, 28), bg=(8, 6, 6), glow=(255, 150, 60), flame=(255, 190, 80), core=(255, 244, 200),
+                  dust=(255, 210, 150), crush=(100, 84, 64), crush_e=(150, 128, 96), dark=(50, 42, 34)),
+    "jade": dict(stone=(44, 86, 88), stone_d=(26, 56, 62), floor=(30, 62, 66), mortar=(14, 34, 38), tile=(20, 46, 50), hold=(8, 22, 26),
+                 pit0=(12, 28, 30), pit1=(20, 42, 44), bg=(3, 8, 10), glow=(60, 230, 210), flame=(110, 255, 225), core=(225, 255, 250),
+                 dust=(150, 255, 235), crush=(58, 100, 100), crush_e=(110, 170, 165), dark=(20, 40, 42)),
+    "violet": dict(stone=(70, 54, 104), stone_d=(44, 34, 72), floor=(50, 40, 80), mortar=(28, 20, 46), tile=(36, 28, 60), hold=(18, 12, 30),
+                   pit0=(20, 14, 32), pit1=(32, 24, 52), bg=(6, 4, 12), glow=(186, 110, 255), flame=(210, 150, 255), core=(250, 236, 255),
+                   dust=(220, 180, 255), crush=(84, 66, 120), crush_e=(150, 120, 200), dark=(34, 26, 54)),
+}
+PAL = PALETTES[os.environ.get("TEMPLE_PAL", "jade")]
+STONE = PAL["stone"]
+STONE_D = PAL["stone_d"]
+FLOOR = PAL["floor"]
 TORCHES = [(x, 260.0 + (WALL_H if x > WALL_X else 0), BACKZ - 4) for x in np.arange(-900, 3500, 380)]
 
 
@@ -302,26 +314,26 @@ def quad(d, cam, pts, col):
 
 def draw_temple(st, cam, s):
     d = ImageDraw.Draw(st)
-    d.rectangle((0, 0, W * K, H * K), fill=(8, 6, 6, 255))
+    d.rectangle((0, 0, W * K, H * K), fill=PAL["bg"] + (255,))
     # back wall with stone blocks
     for (x0, x1, y0) in ((-1600, WALL_X, 0.0), (WALL_X, 4200, 0.0)):
         quad(d, cam, [(x0, y0, BACKZ), (x1, y0, BACKZ), (x1, 1100, BACKZ), (x0, 1100, BACKZ)], STONE_D)
         for yy in np.arange(y0, 1100, 70):
             a, b = P3_(cam, x0, yy, BACKZ - 1), P3_(cam, x1, yy, BACKZ - 1)
-            line(d, [a, b], (40, 30, 24, 255), 2)
+            line(d, [a, b], PAL["mortar"] + (255,), 2)
             off = 70 if int(yy / 70) % 2 else 0
             for xx in np.arange(x0 + off, x1, 140):
-                line(d, [P3_(cam, xx, yy, BACKZ - 1), P3_(cam, xx, yy + 70, BACKZ - 1)], (40, 30, 24, 255), 2)
+                line(d, [P3_(cam, xx, yy, BACKZ - 1), P3_(cam, xx, yy + 70, BACKZ - 1)], PAL["mortar"] + (255,), 2)
     # floor (lower level) with the gap, the upper level after the wall
     for x0, x1 in ((-1600, GAP0), (GAP1, WALL_X)):
         quad(d, cam, [(x0, 0, -ZW - 300), (x1, 0, -ZW - 300), (x1, 0, BACKZ), (x0, 0, BACKZ)], FLOOR)
         for xx in np.arange(x0, x1, 120):
-            line(d, [P3_(cam, xx, 0, -ZW - 300), P3_(cam, xx, 0, BACKZ)], (58, 46, 36, 255), 2)
+            line(d, [P3_(cam, xx, 0, -ZW - 300), P3_(cam, xx, 0, BACKZ)], PAL["tile"] + (255,), 2)
         for zz in np.arange(-ZW - 300, BACKZ, 110):
-            line(d, [P3_(cam, x0, 0, zz), P3_(cam, x1, 0, zz)], (58, 46, 36, 255), 2)
+            line(d, [P3_(cam, x0, 0, zz), P3_(cam, x1, 0, zz)], PAL["tile"] + (255,), 2)
     # the gap: a deep dark pit
-    quad(d, cam, [(GAP0, 0, -ZW - 300), (GAP0, -600, -ZW - 300), (GAP0, -600, BACKZ), (GAP0, 0, BACKZ)], (30, 22, 18))
-    quad(d, cam, [(GAP1, 0, -ZW - 300), (GAP1, -600, -ZW - 300), (GAP1, -600, BACKZ), (GAP1, 0, BACKZ)], (46, 36, 28))
+    quad(d, cam, [(GAP0, 0, -ZW - 300), (GAP0, -600, -ZW - 300), (GAP0, -600, BACKZ), (GAP0, 0, BACKZ)], PAL["pit0"])
+    quad(d, cam, [(GAP1, 0, -ZW - 300), (GAP1, -600, -ZW - 300), (GAP1, -600, BACKZ), (GAP1, 0, BACKZ)], PAL["pit1"])
     quad(d, cam, [(GAP0, -600, -ZW - 300), (GAP1, -600, -ZW - 300), (GAP1, -600, BACKZ), (GAP0, -600, BACKZ)], (255, 96, 24))
     pts = [cam.pt(np.array([(GAP0 + GAP1) / 2, -560, zz])) for zz in np.arange(-ZW - 200, BACKZ, 140) if cam.depth(np.array([(GAP0 + GAP1) / 2, -560, zz])) > 40]
     if pts:
@@ -329,13 +341,13 @@ def draw_temple(st, cam, s):
     # the wall and the upper floor
     cuboid(d, cam, WALL_X, 4200, -400, WALL_H, -ZW - 300, BACKZ, STONE)
     for yy in np.arange(0, WALL_H, 70):
-        line(d, [P3_(cam, WALL_X - 1, yy, -ZW - 300), P3_(cam, WALL_X - 1, yy, BACKZ)], (60, 46, 36, 255), 2)
+        line(d, [P3_(cam, WALL_X - 1, yy, -ZW - 300), P3_(cam, WALL_X - 1, yy, BACKZ)], PAL["mortar"] + (255,), 2)
     for z in ZL.values():           # carved hand holds
         for yy in np.arange(40, WALL_H - 10, 46):
             a, b = P3_(cam, WALL_X - 2, yy, z - 26), P3_(cam, WALL_X - 2, yy, z + 26)
-            line(d, [a, b], (28, 20, 16, 255), max(2, 7 * cam.scale_at(np.array([WALL_X, yy, z]))))
+            line(d, [a, b], PAL["hold"] + (255,), max(2, 7 * cam.scale_at(np.array([WALL_X, yy, z]))))
     for xx in np.arange(WALL_X, 4200, 120):
-        line(d, [P3_(cam, xx, WALL_H, -ZW - 300), P3_(cam, xx, WALL_H, BACKZ)], (70, 56, 42, 255), 2)
+        line(d, [P3_(cam, xx, WALL_H, -ZW - 300), P3_(cam, xx, WALL_H, BACKZ)], PAL["tile"] + (255,), 2)
     # the exit: golden daylight beyond the gate
     quad(d, cam, [(GATE_X + 20, WALL_H, -ZW - 300), (4200, WALL_H, -ZW - 300), (4200, WALL_H, BACKZ), (GATE_X + 20, WALL_H, BACKZ)], (210, 168, 96))
     quad(d, cam, [(GATE_X + 20, WALL_H, BACKZ - 2), (4200, WALL_H, BACKZ - 2), (4200, 1400, BACKZ - 2), (GATE_X + 20, 1400, BACKZ - 2)], (236, 196, 120))
@@ -351,10 +363,10 @@ def draw_temple(st, cam, s):
         x, y = cam.pt(p)
         sc = cam.scale_at(p)
         fl = 1 + 0.15 * math.sin(s * 13 + i * 2.1) + 0.1 * math.sin(s * 7.3 + i)
-        glow_at(st, [(x, y)], 240 * sc * fl, (255, 150, 60), 120, blur=1.0)
-        line(d, [(x, y + 8 * sc), (x, y + 50 * sc)], (40, 28, 20, 255), max(2, 10 * sc))
-        poly(d, [(x - 12 * sc, y + 6 * sc), (x, y - 34 * sc * fl), (x + 12 * sc, y + 6 * sc)], (255, 190, 80, 255))
-        poly(d, [(x - 6 * sc, y + 6 * sc), (x, y - 16 * sc * fl), (x + 6 * sc, y + 6 * sc)], (255, 244, 200, 255))
+        glow_at(st, [(x, y)], 240 * sc * fl, PAL["glow"], 120, blur=1.0)
+        line(d, [(x, y + 8 * sc), (x, y + 50 * sc)], PAL["dark"] + (255,), max(2, 10 * sc))
+        poly(d, [(x - 12 * sc, y + 6 * sc), (x, y - 34 * sc * fl), (x + 12 * sc, y + 6 * sc)], PAL["flame"] + (255,))
+        poly(d, [(x - 6 * sc, y + 6 * sc), (x, y - 16 * sc * fl), (x + 6 * sc, y + 6 * sc)], PAL["core"] + (255,))
 
 
 def draw_crusher(d, cam, i):
@@ -363,8 +375,8 @@ def draw_crusher(d, cam, i):
         x = CR[i]
         yb = crusher_y(i, s)
         for zc in (-ZW + 40, ZW - 40):        # pistons
-            line(dd, [P3_(cam, x, yb + 160, zc), P3_(cam, x, 1100, zc)], (50, 42, 34, 255), max(2, 16 * cam.scale_at(np.array([x, yb + 400, zc]))))
-        cuboid(dd, cam, x - 60, x + 60, yb + 26, yb + 170, -ZW, ZW, (100, 84, 64), (150, 128, 96, 255))
+            line(dd, [P3_(cam, x, yb + 160, zc), P3_(cam, x, 1100, zc)], PAL["dark"] + (255,), max(2, 16 * cam.scale_at(np.array([x, yb + 400, zc]))))
+        cuboid(dd, cam, x - 60, x + 60, yb + 26, yb + 170, -ZW, ZW, PAL["crush"], PAL["crush_e"] + (255,))
         for zz in np.arange(-ZW + 15, ZW, 40):            # spikes under it
             for xo in (-40, 0, 40):
                 a = P3_(cam, x + xo - 14, yb + 26, zz)
@@ -671,7 +683,7 @@ def frame_story(t):
             px, py = cam.pt(q)
             if 0 <= px < W and 0 <= py < H:
                 r = 2.2 * cam.scale_at(q)
-                ell(d, px, py, r, r, (255, 210, 150, 90))
+                ell(d, px, py, r, r, PAL["dust"] + (90,))
     for i in range(3):                                           # slam dust
         for ts in SLAMS[i]:
             u = s - ts

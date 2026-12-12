@@ -56,28 +56,29 @@ BACKZ = 360.0                # the back wall
 # ---------------------------------------------------------------- the course
 CR = [800.0, 1010.0, 1220.0]                 # crushers (x centres), 120 wide
 CR_UP = 380.0                                # their bottom when raised
-SLAMS = [[1.55, 2.9, 5.1], [1.78, 3.25, 4.75], [2.0, 3.5, 5.05]]
+SLAMS = [[1.55, 2.9, 4.25, 5.6, 7.6], [1.78, 3.25, 4.6, 6.0, 7.25], [2.0, 3.5, 4.9, 6.2, 7.7]]
 GAP0, GAP1 = 1600.0, 1780.0
 WALL_X, WALL_H = 2250.0, 420.0
 GATE_X = 2900.0
 EXIT_X = 3150.0
 RB = 170.0                                   # the boulder
 BZ = 40.0                                    # its lane (behind them)
-SMASH = 5.1                                  # crusher 1 comes down on it
+SMASH = 7.6                                  # crusher 1 comes down on it
 
 # ---------------------------------------------------------------- the story (story seconds)
-NOW = 3.75
-F_EDGE, NO, JUMPS, D_JUMP, F_JUMP = 5.45, 5.5, 6.4, 6.6, 7.5
-D_CLIMB0, D_CLIMB1 = 8.4, 10.4
-F_CLIMB0, F_CLIMB1 = 10.9, 13.4
-FIRST0, FIRST1 = 9.3, 10.3                   # cut away: OBSESSION is already out
-GIVE_UP = 11.5
-GATE0, GATE_MID, GATE1 = 14.4, 16.7, 17.3    # the gate comes down: 300 -> 140, then slams
-COURAGE_T = 15.3
-F_DIVE0, F_DIVE1 = 15.6, 16.2
-D_DIVE0, D_DIVE1 = 16.35, 16.95
-END_CARD = 18.6
-S_END = 21.8
+PRE = 2.0                                    # the opening: at the entrance, the boulder comes, RUN!
+NOW = 6.25
+F_EDGE, NO, JUMPS, D_JUMP, F_JUMP = 7.95, 8.0, 8.9, 9.1, 10.0
+D_CLIMB0, D_CLIMB1 = 10.9, 12.9
+F_CLIMB0, F_CLIMB1 = 13.4, 16.9
+FIRST0, FIRST1 = 11.8, 12.8                  # cut away: OBSESSION is already out
+GIVE_UP = 14.0
+GATE0, GATE_MID, GATE1 = 17.9, 21.2, 21.8    # the gate comes down: 300 -> 140, then slams
+COURAGE_T = 19.8
+F_DIVE0, F_DIVE1 = 20.1, 20.7
+D_DIVE0, D_DIVE1 = 20.85, 21.45
+END_CARD = 23.6
+S_END = 28.2
 
 
 def jump_x(ct):
@@ -86,7 +87,7 @@ def jump_x(ct):
 
 def boulder(s):
     """centre (x, y), roll angle, and whether it is still whole"""
-    x = -900.0 + 288.0 * min(s, SMASH)          # jams against crusher 1 just as it comes down
+    x = -900.0 + 193.4 * min(s, SMASH)          # jams against crusher 1 just as it comes down
     return np.array([x, RB]), -x / RB, s < SMASH
 
 
@@ -190,27 +191,27 @@ def S_(t0, t1, kind, *a):
 
 Y2 = WALL_H
 PLANS = {
-    "OBS": [S_(0.0, 2.25, "run", 170, 1575, 0), S_(2.25, 3.05, "jump", 1575, 0), S_(3.05, 3.6, "run", 1813, 2200, 0),
+    "OBS": [S_(-PRE, 0.0, "stand", 170, 0, IDLE, 0.0), S_(0.0, 2.25, "run", 170, 1575, 0), S_(2.25, 3.05, "jump", 1575, 0), S_(3.05, 3.6, "run", 1813, 2200, 0),
             S_(3.6, 5.0, "climb", WALL_X - 40, 0, Y2), S_(5.0, 5.3, "over", WALL_X - 10, Y2), S_(5.3, 6.6, "run", WALL_X + 30, EXIT_X + 60, Y2),
             S_(6.6, 99, "stand", EXIT_X + 60, Y2, JOY, -math.pi / 2)],
-    "MOT": [S_(0.0, 2.46, "run", 95, 1575, 0), S_(2.46, 3.26, "jump", 1575, 0), S_(3.26, 3.8, "run", 1813, 2120, 0),
+    "MOT": [S_(-PRE, 0.0, "stand", 95, 0, IDLE, 0.0), S_(0.0, 2.46, "run", 95, 1575, 0), S_(2.46, 3.26, "jump", 1575, 0), S_(3.26, 3.8, "run", 1813, 2120, 0),
             S_(3.8, 99, "sit", 2120, 0)],
-    "DIS": [S_(0.0, 1.3, "run", 40, 720, 0), S_(1.3, NOW, "stand", 720, 0, IDLE, 0.0),
+    "DIS": [S_(-PRE, 0.0, "stand", 40, 0, IDLE, 0.0), S_(0.0, 1.3, "run", 40, 720, 0), S_(1.3, NOW, "stand", 720, 0, IDLE, 0.0),
             S_(NOW, NOW + 0.28, "stand", 720, 0, POINT, 0.0),
             S_(NOW + 0.28, F_EDGE - 0.05, "run", 720, 1590, 0), S_(F_EDGE - 0.05, D_JUMP, "stand", 1590, 0, POINT, 0.0),
-            S_(D_JUMP, D_JUMP + 0.8, "jump", 1590, 0), S_(D_JUMP + 0.8, 7.9, "stand", 1830, 0, IDLE, math.pi),
-            S_(7.9, D_CLIMB0, "run", 1830, WALL_X - 40, 0), S_(D_CLIMB0, D_CLIMB1, "climb", WALL_X - 40, 0, Y2),
-            S_(D_CLIMB1, D_CLIMB1 + 0.35, "over", WALL_X - 10, Y2), S_(D_CLIMB1 + 0.35, 13.7, "stand", WALL_X + 40, Y2, POINT, math.pi),
-            S_(13.7, 14.6, "run", WALL_X + 40, 2780, Y2), S_(14.6, D_DIVE0, "stand", 2780, Y2, POINT, 0.0),
-            S_(D_DIVE0, D_DIVE1, "duck", 2780, 3020, Y2), S_(D_DIVE1, 17.6, "run", 3020, EXIT_X - 20, Y2),
-            S_(17.6, 99, "stand", EXIT_X - 20, Y2, JOY, -math.pi / 2)],
-    "FEAR": [S_(0.0, 1.25, "run", 0, 640, 0), S_(1.25, NOW + 0.1, "stand", 640, 0, SCARED, 0.0),
+            S_(D_JUMP, D_JUMP + 0.8, "jump", 1590, 0), S_(D_JUMP + 0.8, 10.4, "stand", 1830, 0, IDLE, math.pi),
+            S_(10.4, D_CLIMB0, "run", 1830, WALL_X - 40, 0), S_(D_CLIMB0, D_CLIMB1, "climb", WALL_X - 40, 0, Y2),
+            S_(D_CLIMB1, D_CLIMB1 + 0.35, "over", WALL_X - 10, Y2), S_(D_CLIMB1 + 0.35, 17.3, "stand", WALL_X + 40, Y2, POINT, math.pi),
+            S_(17.3, 18.2, "run", WALL_X + 40, 2780, Y2), S_(18.2, D_DIVE0, "stand", 2780, Y2, POINT, 0.0),
+            S_(D_DIVE0, D_DIVE1, "duck", 2780, 3020, Y2), S_(D_DIVE1, 22.1, "run", 3020, EXIT_X - 20, Y2),
+            S_(22.1, 99, "stand", EXIT_X - 20, Y2, JOY, -math.pi / 2)],
+    "FEAR": [S_(-PRE, 0.0, "stand", 0, 0, SCARED, 0.0), S_(0.0, 1.25, "run", 0, 640, 0), S_(1.25, NOW + 0.1, "stand", 640, 0, SCARED, 0.0),
              S_(NOW + 0.1, F_EDGE, "run", 640, 1560, 0), S_(F_EDGE, F_JUMP, "stand", 1560, 0, SCARED, 0.0),
-             S_(F_JUMP, F_JUMP + 0.8, "jump", 1560, 0), S_(F_JUMP + 0.8, 9.0, "run", 1798, WALL_X - 60, 0),
-             S_(9.0, F_CLIMB0, "stand", WALL_X - 60, 0, SCARED, 0.0), S_(F_CLIMB0, F_CLIMB1, "climb", WALL_X - 40, 0, Y2),
-             S_(F_CLIMB1, F_CLIMB1 + 0.35, "over", WALL_X - 10, Y2), S_(F_CLIMB1 + 0.35, 14.7, "run", WALL_X + 40, 2760, Y2),
-             S_(14.7, F_DIVE0, "stand", 2760, Y2, SCARED, 0.0), S_(F_DIVE0, F_DIVE1, "duck", 2760, 3000, Y2),
-             S_(F_DIVE1, 17.0, "run", 3000, EXIT_X - 120, Y2), S_(17.0, 99, "stand", EXIT_X - 120, Y2, JOY, -math.pi / 2)],
+             S_(F_JUMP, F_JUMP + 0.8, "jump", 1560, 0), S_(F_JUMP + 0.8, 11.5, "run", 1798, WALL_X - 60, 0),
+             S_(11.5, F_CLIMB0, "stand", WALL_X - 60, 0, SCARED, 0.0), S_(F_CLIMB0, F_CLIMB1, "climb", WALL_X - 40, 0, Y2),
+             S_(F_CLIMB1, F_CLIMB1 + 0.35, "over", WALL_X - 10, Y2), S_(F_CLIMB1 + 0.35, 18.2, "run", WALL_X + 40, 2760, Y2),
+             S_(18.2, F_DIVE0, "stand", 2760, Y2, SCARED, 0.0), S_(F_DIVE0, F_DIVE1, "duck", 2760, 3000, Y2),
+             S_(F_DIVE1, 21.5, "run", 3000, EXIT_X - 120, Y2), S_(21.5, 99, "stand", EXIT_X - 120, Y2, JOY, -math.pi / 2)],
 }
 
 
@@ -236,9 +237,12 @@ def focus(who, s, dx=80.0, dy=0.0):
 
 
 SHOTS = [   # (from, target fn, zoom, cut?) - a flat side view that follows the action, like a side-scroller
+    (-PRE, lambda s: np.array([lerp(-420.0, -150.0, smooth(clamp((s + PRE) / PRE))), 260.0, 0.0]), 0.78, False),
     (0.0, lambda s: (focus("DIS", s, 160) + focus("OBS", s, 160)) / 2 + np.array([0, 60, 0]), 1.2, False),
     (1.0, lambda s: focus("OBS", s, 160, 60), 1.35, False),
     (2.1, lambda s: np.array([420.0, 230.0, 0.0]), 0.95, False),
+    (4.1, lambda s: focus("FEAR", s, 60, 80), 1.7, False),
+    (5.3, lambda s: np.array([380.0, 230.0, 0.0]), 0.95, False),
     (NOW - 0.1, lambda s: focus("FEAR", s, 170, 60), 1.3, False),
     (SMASH - 0.3, lambda s: np.array([760.0, 260.0, 0.0]), 1.0, False),
     (F_EDGE - 0.1, lambda s: np.array([1660.0, 160.0, 0.0]), 1.2, False),
@@ -246,11 +250,11 @@ SHOTS = [   # (from, target fn, zoom, cut?) - a flat side view that follows the 
     (D_CLIMB0, lambda s: np.array([2130.0, 330.0, 0.0]), 0.95, False),
     (FIRST0 + 0.3, lambda s: np.array([EXIT_X, Y2 + 190, 0.0]), 1.45, True),
     (FIRST1, lambda s: np.array([2150.0, 330.0, 0.0]), 0.95, True),
-    (12.0, lambda s: focus("FEAR", s, 40, 80), 1.25, False),
+    (15.0, lambda s: focus("FEAR", s, 40, 80), 1.25, False),
     (F_CLIMB1 + 0.2, lambda s: np.array([2760.0, Y2 + 190, 0.0]), 1.1, False),
-    (COURAGE_T - 0.1, lambda s: focus("FEAR", s, 40, 80), 1.75, False),
+    (18.6, lambda s: focus("FEAR", s, 40, 80), 1.6, False),
     (F_DIVE0 - 0.05, lambda s: np.array([2900.0, Y2 + 170, 0.0]), 1.2, False),
-    (17.5, lambda s: np.array([EXIT_X - 60, Y2 + 190, 0.0]), 1.15, False),
+    (22.0, lambda s: np.array([EXIT_X - 60, Y2 + 190, 0.0]), 1.15, False),
 ]
 CAM_F = 4200.0
 
@@ -410,15 +414,15 @@ def draw_boulder(st, cam, s):
             return
         x, y = cam.pt(p)
         r = RB * cam.scale_at(p)
-        ell(d, x, y, r + 3, r + 3, (24, 18, 14, 255))
+        ell(d, x, y, r + 3, r + 3, PAL["hold"] + (255,))
         for k in range(6):
             f = 1 - k / 7
             g = 70 + 14 * k
-            ell(d, x - r * 0.15 * (k / 5), y - r * 0.2 * (k / 5), r * f, r * f, (g + 10, g, g - 12, 255))
+            ell(d, x - r * 0.15 * (k / 5), y - r * 0.2 * (k / 5), r * f, r * f, tuple(int(c * (0.55 + 0.09 * k)) for c in PAL["crush_e"]) + (255,))
         for k in range(6):                           # rolling grooves
             a = ang + k * 1.05
             pts = [(x + math.cos(a + t) * r * 0.85, y + math.sin(a + t) * r * 0.85) for t in np.linspace(-0.4, 0.4, 6)]
-            line(d, pts, (52, 42, 34, 255), max(2, 5 * r / 100))
+            line(d, pts, PAL["hold"] + (255,), max(2, 5 * r / 100))
         ell(d, x - r * 0.45, y - r * 0.45, r * 0.18, r * 0.12, (200, 180, 150, 120))
         # dust it drags behind
         for k in range(5):
@@ -426,7 +430,7 @@ def draw_boulder(st, cam, s):
             if cam.depth(q) > 40:
                 qx, qy = cam.pt(q)
                 rr = (40 + 12 * k) * cam.scale_at(q)
-                ell(d, qx, qy, rr, rr * 0.6, (120, 100, 80, 60))
+                ell(d, qx, qy, rr, rr * 0.6, PAL["crush_e"] + (60,))
     else:                                            # burst into rubble under the crusher
         u = s - SMASH
         rng = np.random.default_rng(3)
@@ -444,12 +448,12 @@ def draw_boulder(st, cam, s):
                 rr = rng.uniform(16, 46) * cam.scale_at(q)
                 a0 = rng.uniform(0, 6.28) + u * rng.uniform(-6, 6)
                 pts = [(qx + math.cos(a0 + t) * rr * rng.uniform(0.7, 1.1), qy + math.sin(a0 + t) * rr * 0.8) for t in np.linspace(0, 6.28, 7)[:-1]]
-                poly(d, pts, (100, 84, 66, 255), (30, 24, 18, 255), 2)
+                poly(d, pts, PAL["crush"] + (255,), PAL["hold"] + (255,), 2)
         if u < 1.5:
             q = np.array([c[0], 120.0, BZ])
             if cam.depth(q) > 40:
                 qx, qy = cam.pt(q)
-                ell(d, qx, qy, (200 + 500 * u) * cam.scale_at(q), (120 + 260 * u) * cam.scale_at(q), (150, 126, 100, int(170 * (1 - u / 1.5))))
+                ell(d, qx, qy, (200 + 500 * u) * cam.scale_at(q), (120 + 260 * u) * cam.scale_at(q), PAL["crush_e"] + (int(170 * (1 - u / 1.5))))
 
 
 def draw_gate(st, cam, s):
@@ -560,7 +564,7 @@ def rate(s):
     return r * SPEED
 
 
-_V, _S = [0.0], [0.0]
+_V, _S = [0.0], [-PRE]
 while _S[-1] < S_END:
     _S.append(_S[-1] + rate(_S[-1]) / 240)
     _V.append(_V[-1] + 1 / 240)
@@ -580,14 +584,14 @@ def video_of(s):
 def stage_of(s):
     if s < F_EDGE - 0.1:
         return 1, "THE CRUSHERS"
-    if s < 7.9:
+    if s < 10.4:
         return 2, "THE GAP"
     if s < F_CLIMB1 + 0.2:
         return 3, "THE WALL"
     return 4, "THE GATE"
 
 
-STAGE_T = [0.0, F_EDGE - 0.1, 7.9, F_CLIMB1 + 0.2]
+STAGE_T = [0.0, F_EDGE - 0.1, 10.4, F_CLIMB1 + 0.2]
 
 
 def bubble(dd, x, y, txt, col, size=42, pop=1.0):
@@ -601,9 +605,11 @@ def bubble(dd, x, y, txt, col, size=42, pop=1.0):
     PW.spaced(dd, x, y - size * 0.56, txt, f, (250, 250, 252, 255), 3)
 
 
-SAYS = [("MOT", 1.9, 2.7, "EASY!"), ("FEAR", 1.6, 2.6, "WAIT..."), ("FEAR", 3.25, 3.75, "AAAH!"), ("DIS", NOW, NOW + 0.7, "NOW!"),
+SAYS = [("OBS", -0.9, -0.1, "MOVE!"), ("MOT", 1.9, 2.7, "EASY!"), ("FEAR", 1.6, 2.6, "WAIT..."), ("DIS", 3.0, 4.0, "WAIT FOR IT..."),
+        ("FEAR", 4.3, 5.2, "I CAN'T GO..."), ("FEAR", 5.75, 6.25, "AAAH!"), ("DIS", NOW, NOW + 0.7, "NOW!"),
         ("FEAR", NO, NO + 0.9, "NO NO NO!"), ("DIS", JUMPS, JUMPS + 1.0, "JUMP!"), ("MOT", FIRST1 + 0.1, GIVE_UP - 0.1, "I CAN'T."),
-        ("DIS", D_CLIMB1 + 0.4, D_CLIMB1 + 1.4, "CLIMB!"), ("DIS", 12.0, 13.0, "DON'T LOOK DOWN!"), ("DIS", 14.8, 15.3, "GO!")]
+        ("DIS", D_CLIMB1 + 0.4, D_CLIMB1 + 1.4, "CLIMB!"), ("DIS", 14.6, 15.7, "DON'T LOOK DOWN!"), ("DIS", 16.0, 16.8, "ALMOST THERE!"),
+        ("FEAR", 18.4, 19.2, "I CAN'T..."), ("DIS", 19.2, 19.8, "GO!")]
 
 
 def hud(im, s, heads):
@@ -621,6 +627,9 @@ def hud(im, s, heads):
         if n > 1 and t0 <= s < t0 + 1.2 and not (FIRST0 <= s < FIRST1 + 0.2):   # the stage name, big
             a = smooth(prog(s, t0, t0 + 0.2)) * (1 - smooth(prog(s, t0 + 0.9, t0 + 1.2)))
             PW.spaced(dd, W / 2, 330, nm, font(BOLD, 84), (255, 255, 255, int(255 * a)), 6)
+    if -0.5 <= s < 0.4:
+        a = smooth(prog(s, -0.5, -0.35)) * (1 - smooth(prog(s, 0.2, 0.4)))
+        PW.spaced(dd, W / 2, 380, "RUN!", font(BOLD, int(190 * (1 + 0.2 * max(0.0, 1 - (s + 0.5) / 0.15)))), (255, 80, 60, int(255 * a)), 8)
     for who, t0, t1, txt in SAYS:
         if t0 <= s < t1 and who in heads:
             x, y, g = heads[who]
@@ -716,7 +725,7 @@ def frame_story(t):
                 q = np.array([CR[i], 20.0, -ZW + 30])
                 if cam.depth(q) > 40:
                     px, py = cam.pt(q)
-                    ell(d, px, py, (90 + 300 * u) * cam.scale_at(q), (24 + 60 * u) * cam.scale_at(q), (150, 126, 100, int(150 * (1 - u / 0.6))))
+                    ell(d, px, py, (90 + 300 * u) * cam.scale_at(q), (24 + 60 * u) * cam.scale_at(q), PAL["crush_e"] + (int(150 * (1 - u / 0.6))))
     im = st.resize((W, H), Image.LANCZOS)
     a = np.asarray(im.convert("RGB"), np.float32) * VIG
     a = hq.bloom(np.clip(a, 0, 255).astype(np.uint8), 0.45, thr=175)
@@ -782,10 +791,10 @@ def audio():
 def main():
     os.makedirs(os.path.join(HERE, "temple"), exist_ok=True)
     if "--stills" in sys.argv:
-        ss = [0.4, 1.3, 1.8, 2.8, 3.5, NOW + 0.1, 4.4, SMASH + 0.1, NO + 0.3, JUMPS + 0.5, F_JUMP + 0.4, 8.6, FIRST0 + 0.4,
-              GIVE_UP + 0.3, 12.5, 14.0, COURAGE_T + 0.2, F_DIVE0 + 0.3, D_DIVE0 + 0.35, END_CARD + 1.5]
+        ss = [-1.6, -0.3, 1.3, 1.8, 3.4, 4.6, 5.9, NOW + 0.3, SMASH + 0.1, NO + 0.3, JUMPS + 0.5, F_JUMP + 0.4, 11.2, FIRST0 + 0.4,
+              GIVE_UP + 0.3, 15.2, 16.3, 18.6, COURAGE_T + 0.2, F_DIVE0 + 0.3, D_DIVE0 + 0.35, END_CARD + 2.0]
         ts = [float(a) for a in sys.argv[2:]] or [video_of(x) for x in ss]
-        cols = 5
+        cols = 6
         rows = math.ceil(len(ts) / cols)
         tw, th = W // 4, H // 4
         sheet = Image.new("RGB", (tw * cols, th * rows))

@@ -1,0 +1,4 @@
+numpy
+pillow
+# optional: Blender test (stick/blender_test.py)
+# bpy

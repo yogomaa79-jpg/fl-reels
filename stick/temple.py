@@ -57,8 +57,20 @@ BACKZ = 360.0                # the back wall
 CR = [800.0, 1010.0, 1220.0]                 # crushers (x centres), 120 wide
 CR_UP = 380.0                                # their bottom when raised
 SLAMS = [[1.55, 2.9, 4.25, 5.6, 7.6], [1.78, 3.25, 4.6, 6.0, 7.25], [2.0, 3.5, 4.9, 6.2, 7.7]]
-GAP0, GAP1 = 1600.0, 1780.0
-WALL_X, WALL_H = 2250.0, 420.0
+GAP0, GAP1 = 1600.0, 1920.0               # a wide gap: the jump has to be hard
+WALL_X, WALL_H = 2250.0, 330.0
+# the climb: 14_33 is a leaning ladder - its hands and planted feet lie on a plane x = A_OFF + SLOPE * y (hip frame).
+# So a real ladder leans on the wall at that slope, the hip slides along it, and contacts are pinned to its rungs.
+L_A, L_B = 2.1, 5.2
+SLOPE, A_OFF = 0.4735, 48.7
+RUNG = 38.5
+LAD_W = 21.0
+LX0 = WALL_X - 8 - SLOPE * WALL_H            # the ladder plane: x = LX0 + SLOPE * y
+RISE = 77.04                                 # hip rise per loop of the capture
+CLIMB_RATE = 3.4                             # faster than life
+CD = (WALL_H + 100 - 145) / RISE * (L_B - L_A) / CLIMB_RATE   # a climb's duration
+BAL = "049/49_18"
+
 GATE_X = 2900.0
 EXIT_X = 3150.0
 RB = 170.0                                   # the boulder
@@ -69,8 +81,10 @@ SMASH = 7.6                                  # crusher 1 comes down on it
 PRE = 0.0                                    # (no extra opening: it starts on the run, like the reference)
 NOW = 6.25
 F_EDGE, NO, JUMPS, D_JUMP, F_JUMP = 7.95, 8.0, 8.9, 9.1, 10.0
-D_CLIMB0, D_CLIMB1 = 10.9, 12.9
-F_CLIMB0, F_CLIMB1 = 13.4, 16.9
+D_CLIMB0 = 10.9
+D_CLIMB1 = D_CLIMB0 + CD
+F_CLIMB0 = 13.4
+F_CLIMB1 = F_CLIMB0 + CD
 FIRST0, FIRST1 = 11.8, 12.8                  # cut away: OBSESSION is already out
 GIVE_UP = 14.0
 GATE0, GATE_MID, GATE1 = 17.9, 21.2, 21.8    # the gate comes down: 300 -> 140, then slams
@@ -161,21 +175,28 @@ def move(kind, u, dur, a, z):
     if kind == "swalk":               # a = (x0, x1, y)
         x = lerp(a[0], a[1], k)
         return grounded(loop(SWALK, 2.0, 2.4, u * 1.2, (x, z), 0.0), a[2])
-    if kind == "jump":                # a = (x0, y)
-        ct = lerp(0.95, 1.85, k)
-        p = pose3(JUMP, ct, (a[0] + jump_x(ct), z), 0.0, S)
+    if kind == "jump":                # a = (x0, x1, y, h): crouch, a long high leap (the capture's air phase stretched), land
         low = min(v[1] for v in pose3(JUMP, 0.95, (0, 0), 0.0, S).values())
-        air = clamp((ct - 1.12) / (1.62 - 1.12))            # the flight part of the capture
-        return shift(p, dy=a[1] - low + 95 * math.sin(math.pi * air))   # a clear arc over the gap
-    if kind == "climb":               # a = (x, y0, y1) - the hip rises, the ladder capture loops
-        p = loop(LADDER, 2.1, 3.1, u * (3.1 / 2.2) * (2.0 / dur) * 1.4, (a[0], z), 0.0, 0.2)
-        hy = lerp(a[1] + 145, a[2] + 60, smooth(k))
-        return shift(p, dy=hy - p["hip"][1])
-    if kind == "over":                # a = (x, y): from the top of the ladder up onto the ledge
-        top = loop(LADDER, 2.1, 3.1, 0.0, (a[0] - 30, z), 0.0, 0.2)
-        top = shift(top, dy=a[1] + 60 - top["hip"][1])
-        st = grounded(pose3(IDLE, 0.6, (a[0] + 40, z), 0.0, S), a[1])
-        return blend3(top, st, smooth(k))
+        TCR, TAIR = 0.2, dur - 0.45
+        if u < TCR:                                       # crouch and push off
+            ct, x, air = lerp(0.95, 1.12, u / TCR), a[0], 0.0
+        elif u < TCR + TAIR:                              # in the air
+            air = (u - TCR) / TAIR
+            ct, x = lerp(1.12, 1.62, air), lerp(a[0], a[1], air)
+        else:                                             # land
+            ct, x, air = lerp(1.62, 1.85, clamp((u - TCR - TAIR) / 0.25)), a[1], 1.0
+        p = pose3(JUMP, ct, (x, z), 0.0, S)
+        return shift(p, dy=a[2] - low + a[3] * math.sin(math.pi * air))
+    if kind == "climb":               # a = (): up the leaning ladder, hands and feet on its rungs
+        return climb_pose(u, z)
+    if kind == "over":                # a = (): from the top of the ladder onto the ledge
+        top = climb_pose(CD, z)
+        st = grounded(pose3(IDLE, 0.6, (WALL_X + 40, z), 0.0, S), WALL_H)
+        p = blend3(top, st, smooth(k))
+        return shift(p, dy=18 * math.sin(math.pi * k))
+    if kind == "wobble":              # a = (x, y): barely made it - arms windmilling at the edge
+        p = pose3(BAL, 0.4 + (u * 2.2) % 2.0, (a[0], z), 0.0, S)
+        return shift(grounded(p, a[1]), dx=-14 * math.sin(u * 9) * (1 - k))
     if kind == "sit":                 # a = (x, y): face in his hands
         p = pose3(SIT, 1.4 + (u * 0.4) % 3.5, (a[0], z), -math.pi / 2, S)
         return grounded(p, a[1])
@@ -186,33 +207,83 @@ def move(kind, u, dur, a, z):
     raise ValueError(kind)
 
 
+def _raw_climb(tt, z):
+    L = L_B - L_A
+    n, tau = int(tt // L), tt % L
+    p = pose3(LADDER, L_A + tau, (0.0, 0.0), 0.0, S)
+    if tau < 0.2 and n > 0:
+        q = shift(pose3(LADDER, L_B - 0.2 + tau, (0.0, 0.0), 0.0, S), dy=-RISE)
+        p = blend3(q, p, smooth(tau / 0.2))
+    p = shift(p, dy=n * RISE)
+    hx = LX0 - A_OFF + SLOPE * p["hip"][1]
+    return shift(p, dx=hx, dz=z)
+
+
+def ik2(root, mid, end, target):
+    l1, l2 = np.linalg.norm(mid - root), np.linalg.norm(end - mid)
+    v = target - root
+    dd = float(np.clip(np.linalg.norm(v), abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3))
+    dr = v / (np.linalg.norm(v) + 1e-9)
+    pole = (mid - root) - dr * float(np.dot(mid - root, dr))
+    pole = pole / (np.linalg.norm(pole) + 1e-9)
+    a = (l1 * l1 - l2 * l2 + dd * dd) / (2 * dd)
+    h = math.sqrt(max(0.0, l1 * l1 - a * a))
+    return root + dr * a + pole * h, root + dr * dd
+
+
+def climb_pose(u, z):
+    """the real ladder capture: planted hands / feet pinned to the rungs with a small two-bone IK"""
+    tt = u * CLIMB_RATE
+    p = _raw_climb(tt, z)
+    q = dict(p)
+    dt = 0.03
+    pa, pb = _raw_climb(max(0.0, tt - dt * CLIMB_RATE), z), _raw_climb(tt + dt * CLIMB_RATE, z)
+    for end, mid, root, off in (("fl", "kl", "hip", 8.0), ("fr", "kr", "hip", 8.0), ("hl", "el", "neck", 0.0), ("hr", "er", "neck", 0.0)):
+        vel = np.linalg.norm(pb[end] - pa[end]) / (2 * dt)
+        w = smooth(clamp((60.0 - vel) / 30.0))
+        y = p[end][1] - off
+        ry = round(y / RUNG) * RUNG + off
+        lz = float(np.clip(p[end][2], z - LAD_W + 6, z + LAD_W - 6))
+        tgt = np.array([LX0 + SLOPE * (ry - off) - (6 if off else 4), ry, lz])
+        tgt = p[end] + (tgt - p[end]) * w
+        q[mid], q[end] = ik2(p[root], p[mid], p[end], tgt)
+    return q
+
+
+CLIMB_X = LX0 - A_OFF + SLOPE * 145        # where a climber's hip starts, at the ladder's foot
+
+
 def S_(t0, t1, kind, *a):
     return (t0, t1, kind, a)
 
 
 Y2 = WALL_H
+G_TAKE, G_LAND = GAP0 - 30, GAP1 + 45
+J_DUR = 1.1
+OBS_C0 = 3.65
 PLANS = {
-    "OBS": [S_(-PRE, 0.0, "stand", 170, 0, IDLE, 0.0), S_(0.0, 2.25, "run", 170, 1575, 0), S_(2.25, 3.05, "jump", 1575, 0), S_(3.05, 3.6, "run", 1813, 2200, 0),
-            S_(3.6, 5.0, "climb", WALL_X - 40, 0, Y2), S_(5.0, 5.3, "over", WALL_X - 10, Y2), S_(5.3, 6.6, "run", WALL_X + 30, EXIT_X + 60, Y2),
-            S_(6.6, 99, "stand", EXIT_X + 60, Y2, JOY, -math.pi / 2)],
-    "MOT": [S_(-PRE, 0.0, "stand", 95, 0, IDLE, 0.0), S_(0.0, 2.46, "run", 95, 1575, 0), S_(2.46, 3.26, "jump", 1575, 0), S_(3.26, 3.8, "run", 1813, 2120, 0),
-            S_(3.8, 99, "sit", 2120, 0)],
-    "DIS": [S_(-PRE, 0.0, "stand", 40, 0, IDLE, 0.0), S_(0.0, 1.3, "run", 40, 720, 0), S_(1.3, NOW, "stand", 720, 0, IDLE, 0.0),
+    "OBS": [S_(0.0, 2.25, "run", 170, G_TAKE, 0), S_(2.25, 2.25 + J_DUR, "jump", G_TAKE, G_LAND, 0, 150),
+            S_(2.25 + J_DUR, OBS_C0, "run", G_LAND, CLIMB_X, 0), S_(OBS_C0, OBS_C0 + CD, "climb"), S_(OBS_C0 + CD, OBS_C0 + CD + 0.3, "over"),
+            S_(OBS_C0 + CD + 0.3, OBS_C0 + CD + 1.6, "run", WALL_X + 40, EXIT_X + 60, Y2),
+            S_(OBS_C0 + CD + 1.6, FIRST1, "stand", EXIT_X + 60, Y2, JOY, -math.pi / 2), S_(FIRST1, 99, "run", EXIT_X + 60, EXIT_X + 6000, Y2)],
+    "MOT": [S_(0.0, 2.46, "run", 95, G_TAKE, 0), S_(2.46, 2.46 + J_DUR, "jump", G_TAKE, G_LAND, 0, 150),
+            S_(2.46 + J_DUR, 3.9, "run", G_LAND, 2010, 0), S_(3.9, 99, "sit", 2010, 0)],
+    "DIS": [S_(0.0, 1.3, "run", 40, 720, 0), S_(1.3, NOW, "stand", 720, 0, IDLE, 0.0),
             S_(NOW, NOW + 0.28, "stand", 720, 0, POINT, 0.0),
-            S_(NOW + 0.28, F_EDGE - 0.05, "run", 720, 1590, 0), S_(F_EDGE - 0.05, D_JUMP, "stand", 1590, 0, POINT, 0.0),
-            S_(D_JUMP, D_JUMP + 0.8, "jump", 1590, 0), S_(D_JUMP + 0.8, 10.4, "stand", 1830, 0, IDLE, math.pi),
-            S_(10.4, D_CLIMB0, "run", 1830, WALL_X - 40, 0), S_(D_CLIMB0, D_CLIMB1, "climb", WALL_X - 40, 0, Y2),
-            S_(D_CLIMB1, D_CLIMB1 + 0.35, "over", WALL_X - 10, Y2), S_(D_CLIMB1 + 0.35, 17.3, "stand", WALL_X + 40, Y2, POINT, math.pi),
-            S_(17.3, 18.2, "run", WALL_X + 40, 2780, Y2), S_(18.2, D_DIVE0, "stand", 2780, Y2, POINT, 0.0),
-            S_(D_DIVE0, D_DIVE1, "duck", 2780, 3020, Y2), S_(D_DIVE1, 22.1, "run", 3020, EXIT_X - 20, Y2),
-            S_(22.1, 99, "stand", EXIT_X - 20, Y2, JOY, -math.pi / 2)],
-    "FEAR": [S_(-PRE, 0.0, "stand", 0, 0, SCARED, 0.0), S_(0.0, 1.25, "run", 0, 640, 0), S_(1.25, NOW + 0.1, "stand", 640, 0, SCARED, 0.0),
-             S_(NOW + 0.1, F_EDGE, "run", 640, 1560, 0), S_(F_EDGE, F_JUMP, "stand", 1560, 0, SCARED, 0.0),
-             S_(F_JUMP, F_JUMP + 0.8, "jump", 1560, 0), S_(F_JUMP + 0.8, 11.5, "run", 1798, WALL_X - 60, 0),
-             S_(11.5, F_CLIMB0, "stand", WALL_X - 60, 0, SCARED, 0.0), S_(F_CLIMB0, F_CLIMB1, "climb", WALL_X - 40, 0, Y2),
-             S_(F_CLIMB1, F_CLIMB1 + 0.35, "over", WALL_X - 10, Y2), S_(F_CLIMB1 + 0.35, 18.2, "run", WALL_X + 40, 2760, Y2),
+            S_(NOW + 0.28, F_EDGE - 0.05, "run", 720, G_TAKE, 0), S_(F_EDGE - 0.05, D_JUMP, "stand", G_TAKE, 0, POINT, 0.0),
+            S_(D_JUMP, D_JUMP + J_DUR, "jump", G_TAKE, G_LAND, 0, 150), S_(D_JUMP + J_DUR, 10.4, "stand", G_LAND, 0, IDLE, math.pi),
+            S_(10.4, D_CLIMB0, "run", G_LAND, CLIMB_X, 0), S_(D_CLIMB0, D_CLIMB1, "climb"),
+            S_(D_CLIMB1, D_CLIMB1 + 0.3, "over"), S_(D_CLIMB1 + 0.3, F_CLIMB1 + 0.4, "stand", WALL_X + 40, Y2, POINT, math.pi),
+            S_(F_CLIMB1 + 0.4, 18.2, "run", WALL_X + 40, 2780, Y2), S_(18.2, D_DIVE0, "stand", 2780, Y2, POINT, 0.0),
+            S_(D_DIVE0, D_DIVE1, "duck", 2780, 3020, Y2), S_(D_DIVE1, 99, "run", 3020, 3020 + 700 * 80, Y2)],
+    "FEAR": [S_(0.0, 1.25, "run", 0, 640, 0), S_(1.25, NOW + 0.1, "stand", 640, 0, SCARED, 0.0),
+             S_(NOW + 0.1, F_EDGE, "run", 640, G_TAKE - 20, 0), S_(F_EDGE, F_JUMP, "stand", G_TAKE - 20, 0, SCARED, 0.0),
+             S_(F_JUMP, F_JUMP + J_DUR, "jump", G_TAKE - 20, GAP1 + 15, 0, 120), S_(F_JUMP + J_DUR, F_JUMP + J_DUR + 0.7, "wobble", GAP1 + 15, 0),
+             S_(F_JUMP + J_DUR + 0.7, 12.3, "run", GAP1 + 15, CLIMB_X - 30, 0),
+             S_(12.3, F_CLIMB0, "stand", CLIMB_X - 30, 0, SCARED, 0.0), S_(F_CLIMB0, F_CLIMB1, "climb"),
+             S_(F_CLIMB1, F_CLIMB1 + 0.3, "over"), S_(F_CLIMB1 + 0.3, 18.2, "run", WALL_X + 40, 2760, Y2),
              S_(18.2, F_DIVE0, "stand", 2760, Y2, SCARED, 0.0), S_(F_DIVE0, F_DIVE1, "duck", 2760, 3000, Y2),
-             S_(F_DIVE1, 21.5, "run", 3000, EXIT_X - 120, Y2), S_(21.5, 99, "stand", EXIT_X - 120, Y2, JOY, -math.pi / 2)],
+             S_(F_DIVE1, 99, "run", 3000, 3000 + 700 * 80, Y2)],
 }
 
 
@@ -237,48 +308,53 @@ def focus(who, s, dx=80.0, dy=0.0):
     return np.array([p["hip"][0] + dx, p["hip"][1] + dy, p["hip"][2]])
 
 
-SHOTS = [   # (from, target fn, zoom, cut?) - a flat side view that follows the action, like a side-scroller
-    (0.0, lambda s: (focus("DIS", s, 160) + focus("OBS", s, 160)) / 2 + np.array([0, 60, 0]), 1.2, False),
-    (1.0, lambda s: focus("OBS", s, 160, 60), 1.35, False),
-    (2.1, lambda s: np.array([420.0, 230.0, 0.0]), 0.95, False),
-    (4.1, lambda s: focus("FEAR", s, 60, 80), 1.7, False),
-    (5.3, lambda s: np.array([380.0, 230.0, 0.0]), 0.95, False),
-    (NOW - 0.1, lambda s: focus("FEAR", s, 170, 60), 1.3, False),
-    (SMASH - 0.3, lambda s: np.array([760.0, 260.0, 0.0]), 1.0, False),
-    (F_EDGE - 0.1, lambda s: np.array([1660.0, 160.0, 0.0]), 1.2, False),
-    (F_JUMP - 0.1, lambda s: focus("FEAR", s, 80, 60), 1.3, False),
-    (D_CLIMB0, lambda s: np.array([2130.0, 330.0, 0.0]), 0.95, False),
-    (FIRST0 + 0.3, lambda s: np.array([EXIT_X, Y2 + 190, 0.0]), 1.45, True),
-    (FIRST1, lambda s: np.array([2150.0, 330.0, 0.0]), 0.95, True),
-    (15.0, lambda s: focus("FEAR", s, 40, 80), 1.25, False),
-    (F_CLIMB1 + 0.2, lambda s: np.array([2760.0, Y2 + 190, 0.0]), 1.1, False),
-    (18.6, lambda s: focus("FEAR", s, 40, 80), 1.6, False),
-    (F_DIVE0 - 0.05, lambda s: np.array([2900.0, Y2 + 170, 0.0]), 1.2, False),
-    (22.0, lambda s: np.array([EXIT_X - 60, Y2 + 190, 0.0]), 1.15, False),
+SHOTS = [   # (from, target fn, zoom, cut?, yaw) - a side view that follows the action; turns 3/4 for the ladders
+    (0.0, lambda s: (focus("DIS", s, 160) + focus("OBS", s, 160)) / 2 + np.array([0, 60, 0]), 1.2, False, 0.0),
+    (1.0, lambda s: focus("OBS", s, 160, 60), 1.35, False, 0.0),
+    (2.1, lambda s: np.array([420.0, 230.0, 0.0]), 0.95, False, 0.0),
+    (4.1, lambda s: focus("FEAR", s, 60, 80), 1.7, False, 0.0),
+    (5.3, lambda s: np.array([380.0, 230.0, 0.0]), 0.95, False, 0.0),
+    (NOW - 0.1, lambda s: focus("FEAR", s, 170, 60), 1.3, False, 0.0),
+    (SMASH - 0.3, lambda s: np.array([760.0, 260.0, 0.0]), 1.0, False, 0.0),
+    (F_EDGE - 0.1, lambda s: np.array([(GAP0 + GAP1) / 2, 170.0, 0.0]), 0.95, False, 0.0),
+    (F_JUMP + J_DUR + 0.9, lambda s: np.array([CLIMB_X + 40, 200.0, 0.0]), 1.0, False, -0.55),
+    (D_CLIMB0 - 0.1, lambda s: focus("DIS", s, 60, 40), 1.25, False, -0.6),
+    (FIRST0 + 0.3, lambda s: np.array([EXIT_X, Y2 + 190, 0.0]), 1.45, True, 0.0),
+    (FIRST1, lambda s: focus("DIS", s, 60, 40), 1.25, True, -0.6),
+    (D_CLIMB1 + 0.3, lambda s: np.array([CLIMB_X + 60, 250.0, 0.0]), 1.0, False, -0.5),
+    (F_CLIMB0 - 0.1, lambda s: focus("FEAR", s, 60, 40), 1.25, False, -0.6),
+    (F_CLIMB1 + 0.3, lambda s: np.array([2760.0, Y2 + 190, 0.0]), 1.1, False, 0.0),
+    (18.6, lambda s: focus("FEAR", s, 40, 80), 1.6, False, 0.0),
+    (F_DIVE0 - 0.05, lambda s: np.array([2900.0, Y2 + 170, 0.0]), 1.2, False, 0.0),
 ]
 CAM_F = 4200.0
 
 
 def shot_params(i, s):
-    t0, fn, zoom, _ = SHOTS[i]
+    t0, fn, zoom, _, yaw = SHOTS[i]
     v = s - t0
-    return np.asarray(fn(s), float), zoom * (1 + 0.025 * v)
+    return np.asarray(fn(s), float), zoom * (1 + 0.025 * v), yaw
 
 
 def camera(s):
     i = max(j for j in range(len(SHOTS)) if SHOTS[j][0] <= s)
-    tgt, zoom = shot_params(i, s)
+    tgt, zoom, yaw = shot_params(i, s)
     if i > 0 and not SHOTS[i][3]:
         k = smooth(clamp((s - SHOTS[i][0]) / 0.5))
         if k < 1:
-            t2, z2 = shot_params(i - 1, s)
-            tgt, zoom = t2 + (tgt - t2) * k, lerp(z2, zoom, k)
+            t2, z2, y2 = shot_params(i - 1, s)
+            tgt, zoom, yaw = t2 + (tgt - t2) * k, lerp(z2, zoom, k), lerp(y2, yaw, k)
     sh = shake(s)
     if sh > 0.3:
         rng = np.random.default_rng(int(s * 240))
         tgt = tgt + np.array([rng.uniform(-sh, sh), rng.uniform(-sh, sh), 0.0])
-    tgt = np.array([tgt[0], tgt[1], 0.0])
-    return PCam(tuple(tgt), 0.0, 0.03, CAM_F / zoom, CAM_F, W, H, 0.58)
+    tgt = np.array([tgt[0], tgt[1], tgt[2] if abs(yaw) > 0.01 else 0.0])
+    dist = CAM_F / zoom if abs(yaw) < 0.01 else 1500.0 / zoom * 0.95
+    f = CAM_F if abs(yaw) < 0.01 else 1500.0
+    if 0.01 <= abs(yaw):                    # blend the lens too so the move stays smooth
+        f = CAM_F
+        dist = CAM_F / zoom
+    return PCam(tuple(tgt), yaw, 0.03, dist, f, W, H, 0.58)
 
 
 def shake(s):
@@ -360,11 +436,22 @@ def draw_temple(st, cam, s):
     c = np.array([(GAP0 + GAP1) / 2, PD + 40, -ZW - 300])
     glow_at(st, [cam.pt(c)], 260 * cam.scale_at(c), (255, 110, 30), 170, blur=1.0)
     # the wall and the upper floor
-    cuboid(d, cam, WALL_X, 4200, -400, WALL_H, -ZW - 300, BACKZ, STONE)
+    cuboid(d, cam, WALL_X, 4200, -400, WALL_H, -ZW - 300, BACKZ, tuple(int(c * 1.18) for c in STONE))
+    quad(d, cam, [(WALL_X, WALL_H, -ZW - 300), (4200, WALL_H, -ZW - 300), (4200, WALL_H, BACKZ), (WALL_X, WALL_H, BACKZ)], tuple(int(c * 1.35) for c in STONE))
+    line(d, [P3_(cam, WALL_X, WALL_H, -ZW - 300), P3_(cam, WALL_X, WALL_H, BACKZ)], PAL["crush_e"] + (255,), 5)
+    line(d, [P3_(cam, WALL_X, WALL_H, -ZW - 300), P3_(cam, 4200, WALL_H, -ZW - 300)], PAL["crush_e"] + (255,), 5)
     for yy in np.arange(0, WALL_H, 70):
         line(d, [P3_(cam, WALL_X - 1, yy, -ZW - 300), P3_(cam, WALL_X - 1, yy, BACKZ)], PAL["mortar"] + (255,), 2)
-    for yy in np.arange(40, WALL_H - 10, 46):                 # stone hand holds sticking out of the wall
-        cuboid(d, cam, WALL_X - 16, WALL_X, yy - 6, yy + 6, -ZW - 300, BACKZ, PAL["crush"])
+    for who in ("OBS", "DIS", "FEAR"):                         # wooden ladders leaning on the wall
+        z = ZL[who]
+        top = WALL_H + 40
+        for zz in (z - LAD_W, z + LAD_W):
+            line(d, [P3_(cam, LX0, 0, zz), P3_(cam, LX0 + SLOPE * top, top, zz)], (40, 26, 16, 255), max(3, 12 * cam.scale_at(np.array([LX0, 100, z]))))
+            line(d, [P3_(cam, LX0, 0, zz), P3_(cam, LX0 + SLOPE * top, top, zz)], (150, 104, 60, 255), max(2, 8 * cam.scale_at(np.array([LX0, 100, z]))))
+        for yy in np.arange(RUNG, top, RUNG):
+            a_, b_ = P3_(cam, LX0 + SLOPE * yy, yy, z - LAD_W), P3_(cam, LX0 + SLOPE * yy, yy, z + LAD_W)
+            line(d, [a_, b_], (40, 26, 16, 255), max(3, 9 * cam.scale_at(np.array([LX0, yy, z]))))
+            line(d, [a_, b_], (176, 126, 76, 255), max(2, 6 * cam.scale_at(np.array([LX0, yy, z]))))
     for xx in np.arange(WALL_X, 4200, 120):
         line(d, [P3_(cam, xx, WALL_H, -ZW - 300), P3_(cam, xx, WALL_H, BACKZ)], PAL["tile"] + (255,), 2)
     # the exit: golden daylight beyond the gate
@@ -584,14 +671,14 @@ def video_of(s):
 def stage_of(s):
     if s < F_EDGE - 0.1:
         return 1, "THE CRUSHERS"
-    if s < 10.4:
+    if s < F_JUMP + J_DUR + 0.9:
         return 2, "THE GAP"
-    if s < F_CLIMB1 + 0.2:
+    if s < F_CLIMB1 + 0.3:
         return 3, "THE WALL"
     return 4, "THE GATE"
 
 
-STAGE_T = [0.0, F_EDGE - 0.1, 10.4, F_CLIMB1 + 0.2]
+STAGE_T = [0.0, F_EDGE - 0.1, F_JUMP + J_DUR + 0.9, F_CLIMB1 + 0.3]
 
 
 def bubble(dd, x, y, txt, col, size=42, pop=1.0):
@@ -608,7 +695,7 @@ def bubble(dd, x, y, txt, col, size=42, pop=1.0):
 SAYS = [("MOT", 1.9, 2.7, "EASY!"), ("FEAR", 1.6, 2.6, "WAIT..."), ("FEAR", 4.3, 5.2, "I CAN'T!"), ("FEAR", 5.75, 6.25, "AAAH!"),
         ("DIS", NOW, NOW + 0.7, "NOW!"), ("FEAR", NO, NO + 0.9, "NO NO NO!"), ("DIS", JUMPS, JUMPS + 1.0, "JUMP!"),
         ("MOT", FIRST1 + 0.1, GIVE_UP - 0.1, "I CAN'T."), ("DIS", D_CLIMB1 + 0.4, D_CLIMB1 + 1.4, "CLIMB!"),
-        ("DIS", 14.6, 15.7, "DON'T LOOK DOWN!"), ("DIS", 19.0, 19.8, "GO!")]
+        ("DIS", F_CLIMB0 + 1.0, F_CLIMB0 + 2.1, "DON'T LOOK DOWN!"), ("DIS", 19.0, 19.8, "GO!")]
 
 
 def hud(im, s, heads):

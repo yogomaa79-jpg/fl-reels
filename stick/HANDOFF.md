@@ -307,3 +307,7 @@ Music: Bittersweet (bench) + Rynos Theme (hit at the door). Old v1: stick/money.
 - Moves: run 09_01, jump 16_05 (+ an arc over the lava), ladder 14_33, scared 79_73, sit 22_03, duck 77_09, point 18_11.
 - compare.figure: skips a figure clamped to an off-screen sliver (fixes a crash in big close-ups).
 - Files: `stick/temple.mp4`, `stick/temple-nosound.mp4`.
+- v2 (owner feedback): the gap is 320 wide with a long, high leap (16_05 air phase stretched); FEAR lands on the edge and
+  windmills (49_18). The climb is a wooden ladder leaning at the capture's own slope (0.4735, A_OFF 48.7, rung 38.5),
+  hip slid along it, hands / feet pinned to the rungs with a two-bone IK (same method as roofrun), rate 3.4, 3/4 camera.
+  Ending: they dive under the stone door and run off into the light; the camera holds on the door as it slams.

@@ -311,3 +311,14 @@ Music: Bittersweet (bench) + Rynos Theme (hit at the door). Old v1: stick/money.
   windmills (49_18). The climb is a wooden ladder leaning at the capture's own slope (0.4735, A_OFF 48.7, rung 38.5),
   hip slid along it, hands / feet pinned to the rungs with a two-bone IK (same method as roofrun), rate 3.4, 3/4 camera.
   Ending: they dive under the stone door and run off into the light; the camera holds on the door as it slams.
+
+## Growth "Growth Hurts. Staying Hurts More." (`stick/growth.py`, Dec 12)
+- Portrait, 40.1 s, Undaunted. Same beats as the owner's reference, our design: 3D side view, solid neon figures
+  (GROWTH ice-white, COMFORT beige), a cold neon-edged course, a warm room, storm, sunset with a blossom tree + house.
+- Course: wall of blocks (smash), gap (16_05 stretched leap -> hang 01_12 -> pull-up -> 140_01 off the knees), ladder
+  (14_33 pinned to rungs, rate 4.0), swinging block (duck 77_09), falling rope bridge, slope in the rain (run with
+  two-bone IK feet on the slope, banana-peel slip 90_17, get up, jump the boulder), exploding platforms, the cloud ledge.
+  COMFORT: 111_09 seated + recline, stands to watch; the storm, the wave, hangs from the edge (01_12) under a waterfall.
+- Polish the owner asked for ("professional, smooth"): run stride measured 266 / walk 193 per cycle (no foot sliding),
+  2-sample motion blur, a lagged follow camera (never across a cut), 0.28 s blends between moves.
+- Files: `stick/growth.mp4`, `stick/growth-nosound.mp4`.

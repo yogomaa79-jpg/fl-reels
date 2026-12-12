@@ -189,8 +189,12 @@ def on_slope(p):
     return q
 
 
+RUN_STRIDE = 266.0       # measured: the planted foot moves 266 units per cycle at this scale - so feet never slide
+WALK_STRIDE = 193.0      # per loop of 07_01 (0.3 -> 1.5)
+
+
 def run_pose(x, y, dist, slope=False):
-    p = loop(RUN, T.RUN_A, T.RUN_P, dist / T.STRIDE * T.RUN_P + 0.13, (x, ZG), 0.0, 0.08)
+    p = loop(RUN, T.RUN_A, T.RUN_P, dist / RUN_STRIDE * T.RUN_P + 0.13, (x, ZG), 0.0, 0.08)
     return on_slope(p) if slope else grounded(p, y)
 
 
@@ -326,7 +330,7 @@ def _getup(x):
 
 
 def _walk(x0, x1, y):
-    return lambda u, d: grounded(loop(WALK, 0.3, 1.2, u * 1.0, (lerp(x0, x1, clamp(u / d)), ZG), 0.0), y)
+    return lambda u, d: grounded(loop(WALK, 0.3, 1.2, abs(x1 - x0) * clamp(u / d) / WALK_STRIDE * 1.2, (lerp(x0, x1, clamp(u / d)), ZG), 0.0), y)
 
 
 SLIP_X = SL0 + 380.0
@@ -373,7 +377,7 @@ def growth_pose(s):
         i += 1
     t0, t1, fn = P[i]
     p = fn(s - t0, t1 - t0)
-    xf = 0.25 if P[i - 1][2].__name__ == "<lambda>" and False else 0.2
+    xf = 0.28
     if i > 0 and s - t0 < xf:
         q0, q1, qf = P[i - 1]
         p = blend3(qf(q1 - q0, q1 - q0), p, smooth((s - t0) / xf))
@@ -509,6 +513,27 @@ SHOTS = [   # (from, target fn, zoom, cut)
 
 def camera(s):
     i = max(j for j in range(len(SHOTS)) if SHOTS[j][0] <= s)
+    cut_t = max([SHOTS[j][0] for j in range(i + 1) if SHOTS[j][3]] + [0.0])
+    acc, wsum = np.zeros(3), 0.0
+    for k in range(8):
+        sk = s - k * 0.045
+        if sk < cut_t and k > 0:
+            break
+        w = math.exp(-k / 2.6)
+        c = raw_camera(max(sk, cut_t))
+        acc += np.array([c[0], c[1], c[2]]) * w
+        wsum += w
+    tx, ty, zoom = acc / wsum
+    sh = shake(s)
+    if sh > 0.3:
+        rng = np.random.default_rng(int(s * 240))
+        tx += rng.uniform(-sh, sh)
+        ty += rng.uniform(-sh, sh)
+    return PCam((tx, ty, 0.0), 0.0, 0.03, CAM_F / zoom, CAM_F, W, H, 0.58)
+
+
+def raw_camera(s):
+    i = max(j for j in range(len(SHOTS)) if SHOTS[j][0] <= s)
     t0, fn, zoom, cut = SHOTS[i]
     tgt = np.asarray(fn(s), float)
     zoom = zoom * (1 + 0.02 * (s - t0))
@@ -518,11 +543,7 @@ def camera(s):
             t2, fn2, z2, _ = SHOTS[i - 1]
             tg2 = np.asarray(fn2(s), float)
             tgt, zoom = tg2 + (tgt - tg2) * k, lerp(z2 * (1 + 0.02 * (s - t2)), zoom, k)
-    sh = shake(s)
-    if sh > 0.3:
-        rng = np.random.default_rng(int(s * 240))
-        tgt = tgt + np.array([rng.uniform(-sh, sh), rng.uniform(-sh, sh), 0.0])
-    return PCam((tgt[0], tgt[1], 0.0), 0.0, 0.03, CAM_F / zoom, CAM_F, W, H, 0.58)
+    return (tgt[0], tgt[1], zoom)
 
 
 def shake(s):
@@ -894,7 +915,10 @@ def frame_story(t):
 
 
 def frame(t):
-    return np.asarray(brand.tag(frame_story(t)).convert("RGB"))
+    a = np.asarray(frame_story(max(0.0, t - 1 / 120)).convert("RGB"), np.float32)
+    b = np.asarray(frame_story(t + 1 / 120).convert("RGB"), np.float32)
+    im = Image.fromarray(((a + b) / 2).astype(np.uint8)).convert("RGBA")
+    return np.asarray(brand.tag(im).convert("RGB"))
 
 
 def render(i):

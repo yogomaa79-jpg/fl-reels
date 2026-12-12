@@ -78,7 +78,7 @@ COURAGE_T = 19.8
 F_DIVE0, F_DIVE1 = 20.1, 20.7
 D_DIVE0, D_DIVE1 = 20.85, 21.45
 END_CARD = 23.6
-S_END = 28.2
+S_END = END_CARD + 2.6
 
 
 def jump_x(ct):
@@ -633,7 +633,7 @@ def hud(im, s, heads):
                 pop = 1 + 0.3 * max(0.0, 1 - (s - t0) / 0.12)
                 bubble(dd, x, y - 60 - 70 * g, txt, colour_of(who, s), pop=pop)
     for t0, big, small, col in ((FIRST0 + 0.2, "1ST", "", COL["OBS"]), (F_DIVE1 + 0.05, "2ND", "", COURAGE), (D_DIVE1 + 0.3, "3RD", "+1 SAVED", COL["DIS"])):
-        t1 = FIRST1 if big == "1ST" else t0 + 1.4
+        t1 = FIRST1 if big == "1ST" else (D_DIVE1 + 0.3 if big == "2ND" else t0 + 1.4)
         if t0 <= s < t1:
             a = smooth(prog(s, t0, t0 + 0.12)) * (1 - smooth(prog(s, t1 - 0.3, t1)))
             sz = int(170 * (1 + 0.25 * max(0.0, 1 - (s - t0) / 0.15)))

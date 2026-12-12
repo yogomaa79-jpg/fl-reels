@@ -170,7 +170,7 @@ def figure(layer, pts, s, light=(-0.6, -0.8), body=BODY, alpha=1.0, blur=0.0, sc
     x0, y0 = max(x0, -m_), max(y0, -m_)
     x1, y1 = min(x1, layer.size[0] // K + m_), min(y1, layer.size[1] // K + m_)
     w2, h2 = (x1 - x0) * K, (y1 - y0) * K
-    if w2 <= 4 or h2 <= 4:
+    if w2 <= 4 or h2 <= 4 or min(w2, h2) <= 2 * 9 * s * K + 4:     # (clamped to a sliver: it is off screen)
         return
     m = Image.new("L", (w2, h2), 0)
     md = ImageDraw.Draw(m)

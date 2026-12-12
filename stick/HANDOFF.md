@@ -297,3 +297,13 @@ Music: Bittersweet (bench) + Rynos Theme (hit at the door). Old v1: stick/money.
   DOORS (3 doors swing, NO., knocked back 90_18, papers fly) / RAIN (MOM card, fall 90_16, BRO walks in, get up 140_01)
   / RUN (09_01 + 49_04 leaps over labelled walls, DAY counter, dawn) / TOWER (YOU & BRO INC., crowd walks in).
 - Ending THEY LAUGHED AT US. / NOW THEY WORK FOR US. in the last 2 s. Music "The Escalation" from 290 s.
+
+## Temple "Who Escapes the Temple?" (`stick/temple.py`, Dec 12)
+- Portrait, 28.6 s, Crossing the Chasm. Owner sent a reference and asked for the same idea / characters / beats with our
+  own design, smooth real motion. Side-scroller view (PCam yaw 0, long lens), jade palette (`TEMPLE_PAL`, also violet /
+  brown), solid neon characters (FEAR green -> COURAGE orange, DISCIPLINE blue, OBSESSION red, MOTIVATION yellow -> grey).
+- Owner: no invented beats - only the reference's lines (EASY!, WAIT..., I CAN'T!, AAAH!, NOW!, NO NO NO!, JUMP!,
+  I CAN'T., GAVE UP, CLIMB!, DON'T LOOK DOWN!, GO!, 1ST, FEAR -> COURAGE, 2ND, 3RD +1 SAVED, WHICH ONE ARE YOU?).
+- Moves: run 09_01, jump 16_05 (+ an arc over the lava), ladder 14_33, scared 79_73, sit 22_03, duck 77_09, point 18_11.
+- compare.figure: skips a figure clamped to an off-screen sliver (fixes a crash in big close-ups).
+- Files: `stick/temple.mp4`, `stick/temple-nosound.mp4`.

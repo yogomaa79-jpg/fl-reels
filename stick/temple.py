@@ -453,7 +453,7 @@ def draw_boulder(st, cam, s):
             q = np.array([c[0], 120.0, BZ])
             if cam.depth(q) > 40:
                 qx, qy = cam.pt(q)
-                ell(d, qx, qy, (200 + 500 * u) * cam.scale_at(q), (120 + 260 * u) * cam.scale_at(q), PAL["crush_e"] + (int(170 * (1 - u / 1.5))))
+                ell(d, qx, qy, (200 + 500 * u) * cam.scale_at(q), (120 + 260 * u) * cam.scale_at(q), PAL["crush_e"] + (int(170 * (1 - u / 1.5)),))
 
 
 def draw_gate(st, cam, s):
@@ -725,7 +725,7 @@ def frame_story(t):
                 q = np.array([CR[i], 20.0, -ZW + 30])
                 if cam.depth(q) > 40:
                     px, py = cam.pt(q)
-                    ell(d, px, py, (90 + 300 * u) * cam.scale_at(q), (24 + 60 * u) * cam.scale_at(q), PAL["crush_e"] + (int(150 * (1 - u / 0.6))))
+                    ell(d, px, py, (90 + 300 * u) * cam.scale_at(q), (24 + 60 * u) * cam.scale_at(q), PAL["crush_e"] + (int(150 * (1 - u / 0.6)),))
     im = st.resize((W, H), Image.LANCZOS)
     a = np.asarray(im.convert("RGB"), np.float32) * VIG
     a = hq.bloom(np.clip(a, 0, 255).astype(np.uint8), 0.45, thr=175)

@@ -1,0 +1,784 @@
+#!/usr/bin/env python3
+"""WHO ESCAPES THE TEMPLE? - FEAR, DISCIPLINE, OBSESSION, MOTIVATION run from a rolling boulder through a torch-lit 3D
+temple: 1/4 the crushers, 2/4 the gap, 3/4 the wall, 4/4 the closing gate.
+
+OBSESSION blasts through everything: 1ST. MOTIVATION ("EASY!") sits down at the wall: GAVE UP. FEAR freezes at every
+trap; DISCIPLINE waits, times the crushers ("NOW!"), jumps first ("JUMP!"), climbs first ("CLIMB!" / "DON'T LOOK
+DOWN!"). At the gate FEAR -> COURAGE dives under: 2ND. DISCIPLINE dives last, just in time: 3RD +1 SAVED.
+WHICH ONE ARE YOU?
+
+Real capture: run 09_01, jump 16_05, ladder 14_33, scared 79_73, scared walk 91_32, sit + face in hands 22_03,
+duck 77_09, point 18_11, joy 79_69, idle 79_73.
+
+    python3 stick/temple.py --stills [t ...]   -> stick/temple/stills.png
+    python3 stick/temple.py stick/temple.mp4 [--silent]
+"""
+import math
+import os
+import subprocess
+import sys
+from multiprocessing import Pool
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import perfect_wave as PW  # noqa
+import hq  # noqa
+import brand  # noqa
+import track as T  # noqa
+from compare import ell, line, poly, figure, K, W, H  # noqa
+from perfect_wave import clamp, env, font, lerp, mix_in, noise, prog, smooth, tone, write_wav  # noqa
+from money_chars import face, S  # noqa
+from money import put, track, text  # noqa
+from orbit3d import pose3, blend3, PCam  # noqa
+from football import glow_at  # noqa
+from obstacle_bg import cuboid, shade  # noqa
+
+FPS, SR = 30, 44100
+SPEED = 1.0
+HERE = os.path.dirname(os.path.abspath(__file__))
+BOLD = "InterDisplay-Bold.otf"
+SEMI = "Inter-SemiBold.otf"
+
+RUN, JUMP, LADDER, SCARED, SWALK = T.RUN, "016/16_05", "014/14_33", "079/79_73", "091/91_32"
+SIT, DUCK, POINT, JOY, IDLE = "022/22_03", "077/77_09", "018/18_11", "079/79_69", "079/79_73"
+BOOST = 1.9
+
+COL = {"FEAR": (70, 226, 120), "DIS": (70, 160, 255), "OBS": (255, 64, 64), "MOT": (255, 206, 50)}
+COURAGE = (255, 146, 40)
+GREY = (130, 132, 142)
+NAME = {"FEAR": "FEAR", "DIS": "DISCIPLINE", "OBS": "OBSESSION", "MOT": "MOTIVATION"}
+ZL = {"FEAR": -170.0, "DIS": -60.0, "OBS": 70.0, "MOT": 180.0}     # lanes; FEAR nearest the camera
+ZW = 330.0                   # corridor half width
+BACKZ = 360.0                # the back wall
+
+# ---------------------------------------------------------------- the course
+CR = [800.0, 1010.0, 1220.0]                 # crushers (x centres), 120 wide
+CR_UP = 380.0                                # their bottom when raised
+SLAMS = [[1.55, 2.9, 5.1], [1.78, 3.25, 4.75], [2.0, 3.5, 5.05]]
+GAP0, GAP1 = 1600.0, 1780.0
+WALL_X, WALL_H = 2250.0, 420.0
+GATE_X = 2900.0
+EXIT_X = 3150.0
+RB = 170.0                                   # the boulder
+BZ = -80.0                                   # its lane
+SMASH = 5.1                                  # crusher 1 comes down on it
+
+# ---------------------------------------------------------------- the story (story seconds)
+NOW = 3.75
+F_EDGE, NO, JUMPS, D_JUMP, F_JUMP = 5.45, 5.5, 6.4, 6.6, 7.5
+D_CLIMB0, D_CLIMB1 = 8.4, 10.4
+F_CLIMB0, F_CLIMB1 = 10.9, 13.4
+FIRST0, FIRST1 = 9.3, 10.3                   # cut away: OBSESSION is already out
+GIVE_UP = 11.5
+GATE0, GATE_MID, GATE1 = 14.4, 16.7, 17.3    # the gate comes down: 300 -> 140, then slams
+COURAGE_T = 15.3
+F_DIVE0, F_DIVE1 = 15.6, 16.2
+D_DIVE0, D_DIVE1 = 16.35, 16.95
+END_CARD = 18.6
+S_END = 21.8
+
+
+def jump_x(ct):
+    return (T.clip(JUMP).pts(ct, x0=0, floor=0, scale=1)["hip"][0] + 1) * S * BOOST
+
+
+def boulder(s):
+    """centre (x, y), roll angle, and whether it is still whole"""
+    x = -900.0 + 288.0 * min(s, SMASH)          # jams against crusher 1 just as it comes down
+    return np.array([x, RB]), -x / RB, s < SMASH
+
+
+def crusher_y(i, s):
+    """bottom of crusher i"""
+    y = CR_UP
+    for ts in SLAMS[i]:
+        if ts - 0.18 <= s < ts:
+            y = min(y, CR_UP * (1 - ((s - (ts - 0.18)) / 0.18) ** 2))
+        elif ts <= s < ts + 0.25:
+            y = 0.0
+        elif ts + 0.25 <= s < ts + 0.95:
+            y = min(y, CR_UP * smooth((s - ts - 0.25) / 0.7))
+    if i == 0 and SMASH - 0.18 <= s < SMASH + 0.2:
+        y = max(min(y, CR_UP), 0.0)
+    return y
+
+
+def gate_gap(s):
+    if s < GATE0:
+        return 340.0
+    if s < GATE_MID:
+        return lerp(300.0, 140.0, (s - GATE0) / (GATE_MID - GATE0)) if s > GATE0 + 0.01 else 300.0
+    if s < GATE1:
+        return lerp(140.0, 0.0, ((s - GATE_MID) / (GATE1 - GATE_MID)) ** 2)
+    return 0.0
+
+
+def floor_y(x):
+    return WALL_H if x >= WALL_X - 5 else 0.0
+
+
+# ---------------------------------------------------------------- moves
+def shift(p, dx=0.0, dy=0.0, dz=0.0):
+    return {j: v + np.array([dx, dy, dz]) for j, v in p.items()}
+
+
+def grounded(p, y):
+    low = min(v[1] for v in p.values())
+    return shift(p, dy=y + 2 - low)
+
+
+def loop(name, a, L, u, pos, heading, xf=0.12, sc=S):
+    ph = u % L
+    p = pose3(name, a + ph, pos, heading, sc)
+    if ph > L - xf:
+        p = blend3(p, pose3(name, a + ph - L, pos, heading, sc), smooth((ph - (L - xf)) / xf))
+    return p
+
+
+def move(kind, u, dur, a, z):
+    """one move of a plan at time u into it"""
+    k = clamp(u / dur) if dur > 0 else 1.0
+    if kind == "run":                 # a = (x0, x1, y)
+        x = lerp(a[0], a[1], k)
+        p = loop(RUN, T.RUN_A, T.RUN_P, (x - a[0]) / T.STRIDE * T.RUN_P + 0.13, (x, z), 0.0, 0.08)
+        return grounded(p, a[2])
+    if kind == "stand":               # a = (x, y, clip, heading)
+        nm = a[2] if len(a) > 2 else IDLE
+        h = a[3] if len(a) > 3 else 0.0
+        if nm == SCARED:
+            p = pose3(SCARED, 1.0 + (u * 0.9) % 2.5, (a[0], z), h, S)
+            p = shift(p, dx=4 * math.sin(u * 40))                       # trembling
+        elif nm == POINT:
+            p = pose3(POINT, 2.5 + 0.06 * math.sin(u * 2), (a[0], z), h, S)
+        elif nm == JOY:
+            p = pose3(JOY, 0.9 + u % 1.6, (a[0], z), h, S)
+        else:
+            p = pose3(nm, 0.6 + (u * 0.5) % 2.0, (a[0], z), h, S)
+        return grounded(p, a[1])
+    if kind == "swalk":               # a = (x0, x1, y)
+        x = lerp(a[0], a[1], k)
+        return grounded(loop(SWALK, 2.0, 2.4, u * 1.2, (x, z), 0.0), a[2])
+    if kind == "jump":                # a = (x0, y)
+        ct = lerp(0.95, 1.85, k)
+        p = pose3(JUMP, ct, (a[0] + jump_x(ct), z), 0.0, S)
+        low = min(v[1] for v in pose3(JUMP, 0.95, (0, 0), 0.0, S).values())
+        return shift(p, dy=a[1] - low)
+    if kind == "climb":               # a = (x, y0, y1) - the hip rises, the ladder capture loops
+        p = loop(LADDER, 2.1, 3.1, u * (3.1 / 2.2) * (2.0 / dur) * 1.4, (a[0], z), 0.0, 0.2)
+        hy = lerp(a[1] + 145, a[2] + 60, smooth(k))
+        return shift(p, dy=hy - p["hip"][1])
+    if kind == "over":                # a = (x, y): from the top of the ladder up onto the ledge
+        top = loop(LADDER, 2.1, 3.1, 0.0, (a[0] - 30, z), 0.0, 0.2)
+        top = shift(top, dy=a[1] + 60 - top["hip"][1])
+        st = grounded(pose3(IDLE, 0.6, (a[0] + 40, z), 0.0, S), a[1])
+        return blend3(top, st, smooth(k))
+    if kind == "sit":                 # a = (x, y): face in his hands
+        p = pose3(SIT, 1.4 + (u * 0.4) % 3.5, (a[0], z), -math.pi / 2, S)
+        return grounded(p, a[1])
+    if kind == "duck":                # a = (x0, x1, y): a low dive under the gate
+        x = lerp(a[0], a[1], k)
+        ct = lerp(5.45, 6.25, k)
+        return grounded(pose3(DUCK, ct, (x, z), 0.0, S), a[2])
+    raise ValueError(kind)
+
+
+def S_(t0, t1, kind, *a):
+    return (t0, t1, kind, a)
+
+
+Y2 = WALL_H
+PLANS = {
+    "OBS": [S_(0.0, 2.25, "run", 0, 1575, 0), S_(2.25, 3.05, "jump", 1575, 0), S_(3.05, 3.6, "run", 1813, 2200, 0),
+            S_(3.6, 5.0, "climb", WALL_X - 40, 0, Y2), S_(5.0, 5.3, "over", WALL_X - 10, Y2), S_(5.3, 6.6, "run", WALL_X + 30, EXIT_X + 60, Y2),
+            S_(6.6, 99, "stand", EXIT_X + 60, Y2, JOY, -math.pi / 2)],
+    "MOT": [S_(0.0, 2.46, "run", 0, 1575, 0), S_(2.46, 3.26, "jump", 1575, 0), S_(3.26, 3.8, "run", 1813, 2120, 0),
+            S_(3.8, 99, "sit", 2120, 0)],
+    "DIS": [S_(0.0, 1.3, "run", 0, 660, 0), S_(1.3, NOW, "stand", 660, 0, IDLE, 0.0),
+            S_(NOW, NOW + 0.28, "stand", 660, 0, POINT, 0.0),
+            S_(NOW + 0.28, F_EDGE - 0.05, "run", 660, 1575, 0), S_(F_EDGE - 0.05, D_JUMP, "stand", 1575, 0, POINT, 0.0),
+            S_(D_JUMP, D_JUMP + 0.8, "jump", 1575, 0), S_(D_JUMP + 0.8, 7.9, "stand", 1813, 0, IDLE, math.pi),
+            S_(7.9, D_CLIMB0, "run", 1813, WALL_X - 40, 0), S_(D_CLIMB0, D_CLIMB1, "climb", WALL_X - 40, 0, Y2),
+            S_(D_CLIMB1, D_CLIMB1 + 0.35, "over", WALL_X - 10, Y2), S_(D_CLIMB1 + 0.35, 13.7, "stand", WALL_X + 40, Y2, POINT, math.pi),
+            S_(13.7, 14.6, "run", WALL_X + 40, 2780, Y2), S_(14.6, D_DIVE0, "stand", 2780, Y2, POINT, 0.0),
+            S_(D_DIVE0, D_DIVE1, "duck", 2780, 3020, Y2), S_(D_DIVE1, 17.6, "run", 3020, EXIT_X - 20, Y2),
+            S_(17.6, 99, "stand", EXIT_X - 20, Y2, JOY, -math.pi / 2)],
+    "FEAR": [S_(0.0, 1.25, "run", 0, 640, 0), S_(1.25, NOW + 0.1, "stand", 640, 0, SCARED, 0.0),
+             S_(NOW + 0.1, F_EDGE, "run", 640, 1560, 0), S_(F_EDGE, F_JUMP, "stand", 1560, 0, SCARED, 0.0),
+             S_(F_JUMP, F_JUMP + 0.8, "jump", 1560, 0), S_(F_JUMP + 0.8, 9.0, "run", 1798, WALL_X - 60, 0),
+             S_(9.0, F_CLIMB0, "stand", WALL_X - 60, 0, SCARED, 0.0), S_(F_CLIMB0, F_CLIMB1, "climb", WALL_X - 40, 0, Y2),
+             S_(F_CLIMB1, F_CLIMB1 + 0.35, "over", WALL_X - 10, Y2), S_(F_CLIMB1 + 0.35, 14.7, "run", WALL_X + 40, 2760, Y2),
+             S_(14.7, F_DIVE0, "stand", 2760, Y2, SCARED, 0.0), S_(F_DIVE0, F_DIVE1, "duck", 2760, 3000, Y2),
+             S_(F_DIVE1, 17.0, "run", 3000, EXIT_X - 120, Y2), S_(17.0, 99, "stand", EXIT_X - 120, Y2, JOY, -math.pi / 2)],
+}
+
+
+def pose_of(who, s):
+    P = PLANS[who]
+    i = 0
+    while i < len(P) - 1 and s >= P[i][1]:
+        i += 1
+    t0, t1, kind, a = P[i]
+    z = ZL[who]
+    p = move(kind, s - t0, t1 - t0, a, z)
+    if i > 0 and s - t0 < 0.14:            # crossfade from the end of the previous move
+        q0, q1, qk, qa = P[i - 1]
+        q = move(qk, q1 - q0, q1 - q0, qa, z)
+        p = blend3(q, p, smooth((s - t0) / 0.14))
+    return p, kind
+
+
+# ---------------------------------------------------------------- cameras: smooth moves between planned shots
+def focus(who, s, dx=80.0, dy=0.0):
+    p, _ = pose_of(who, s)
+    return np.array([p["hip"][0] + dx, p["hip"][1] + dy, p["hip"][2]])
+
+
+SHOTS = [   # (from, target fn, yaw, dist, pitch, cut?)
+    (0.0, lambda s: (focus("DIS", s, 220) + focus("OBS", s, 220)) / 2 + np.array([0, 40, 0]), -0.5, 1150, 0.12, False),
+    (1.0, lambda s: focus("OBS", s, 140, 40), 0.55, 1000, 0.14, False),
+    (2.1, lambda s: np.array([470.0, 170.0, -100.0]), -0.5, 1450, 0.12, False),
+    (NOW - 0.1, lambda s: focus("FEAR", s, 140, 40), 0.48, 950, 0.14, False),
+    (SMASH - 0.3, lambda s: np.array([820.0, 170.0, 0.0]), -0.55, 1250, 0.1, False),
+    (F_EDGE - 0.1, lambda s: np.array([1640.0, 130.0, -90.0]), 0.3, 1000, 0.2, False),
+    (F_JUMP - 0.1, lambda s: focus("FEAR", s, 60, 30), -0.35, 850, 0.12, False),
+    (D_CLIMB0, lambda s: np.array([2160.0, 260.0, -40.0]), 0.18, 1350, 0.1, False),
+    (FIRST0 + 0.3, lambda s: np.array([EXIT_X, Y2 + 170, 60.0]), -0.32, 800, 0.08, True),
+    (FIRST1, lambda s: np.array([2170.0, 320.0, -80.0]), 0.25, 1300, 0.1, True),
+    (12.0, lambda s: focus("FEAR", s, 10, 80), 0.55, 820, -0.12, False),
+    (F_CLIMB1 + 0.2, lambda s: np.array([2800.0, Y2 + 150, -90.0]), -0.5, 1150, 0.1, False),
+    (COURAGE_T - 0.1, lambda s: focus("FEAR", s, 40, 60), -0.3, 650, 0.08, False),
+    (F_DIVE0 - 0.05, lambda s: np.array([2860.0, Y2 + 140, -110.0]), -1.05, 1050, 0.1, False),
+    (17.5, lambda s: np.array([EXIT_X - 40, Y2 + 170, 0.0]), -0.35, 1100, 0.1, False),
+]
+
+
+def shot_params(i, s):
+    t0, fn, yaw, dist, pitch, _ = SHOTS[i]
+    v = s - t0
+    return np.asarray(fn(s), float), yaw + 0.03 * v, dist * (1 - 0.02 * v), pitch
+
+
+def camera(s):
+    i = max(j for j in range(len(SHOTS)) if SHOTS[j][0] <= s)
+    tgt, yaw, dist, pitch = shot_params(i, s)
+    if i > 0 and not SHOTS[i][5]:
+        k = smooth(clamp((s - SHOTS[i][0]) / 0.45))
+        if k < 1:
+            t2, y2, d2, p2 = shot_params(i - 1, s)
+            tgt, yaw, dist, pitch = t2 + (tgt - t2) * k, lerp(y2, yaw, k), lerp(d2, dist, k), lerp(p2, pitch, k)
+    sh = shake(s)
+    if sh > 0.3:
+        rng = np.random.default_rng(int(s * 240))
+        tgt = tgt + np.array([rng.uniform(-sh, sh), rng.uniform(-sh, sh), 0.0])
+    return PCam(tuple(tgt), yaw, pitch, dist, 1500, W, H, 0.6)
+
+
+def shake(s):
+    a = 0.0
+    for t0, amp in [(ts, 5.0) for sl in SLAMS for ts in sl] + [(SMASH, 22.0), (GATE1, 16.0)]:
+        if s >= t0:
+            a += amp * math.exp(-(s - t0) * 8.0)
+    return a
+
+
+# ---------------------------------------------------------------- the temple
+STONE = (92, 74, 56)
+STONE_D = (60, 48, 38)
+FLOOR = (66, 54, 42)
+TORCHES = [(x, 260.0 + (WALL_H if x > WALL_X else 0), BACKZ - 4) for x in np.arange(-900, 3500, 380)]
+
+
+def P3_(cam, x, y, z):
+    return cam.pt(np.array([x, y, z]))
+
+
+def quad(d, cam, pts, col):
+    if min(cam.depth(np.array(p)) for p in pts) < 20:
+        return
+    poly(d, [cam.pt(np.array(p)) for p in pts], col + (255,) if len(col) == 3 else col)
+
+
+def draw_temple(st, cam, s):
+    d = ImageDraw.Draw(st)
+    d.rectangle((0, 0, W * K, H * K), fill=(8, 6, 6, 255))
+    # back wall with stone blocks
+    for (x0, x1, y0) in ((-1600, WALL_X, 0.0), (WALL_X, 4200, 0.0)):
+        quad(d, cam, [(x0, y0, BACKZ), (x1, y0, BACKZ), (x1, 1100, BACKZ), (x0, 1100, BACKZ)], STONE_D)
+        for yy in np.arange(y0, 1100, 70):
+            a, b = P3_(cam, x0, yy, BACKZ - 1), P3_(cam, x1, yy, BACKZ - 1)
+            line(d, [a, b], (40, 30, 24, 255), 2)
+            off = 70 if int(yy / 70) % 2 else 0
+            for xx in np.arange(x0 + off, x1, 140):
+                line(d, [P3_(cam, xx, yy, BACKZ - 1), P3_(cam, xx, yy + 70, BACKZ - 1)], (40, 30, 24, 255), 2)
+    # floor (lower level) with the gap, the upper level after the wall
+    for x0, x1 in ((-1600, GAP0), (GAP1, WALL_X)):
+        quad(d, cam, [(x0, 0, -ZW - 300), (x1, 0, -ZW - 300), (x1, 0, BACKZ), (x0, 0, BACKZ)], FLOOR)
+        for xx in np.arange(x0, x1, 120):
+            line(d, [P3_(cam, xx, 0, -ZW - 300), P3_(cam, xx, 0, BACKZ)], (58, 46, 36, 255), 2)
+        for zz in np.arange(-ZW - 300, BACKZ, 110):
+            line(d, [P3_(cam, x0, 0, zz), P3_(cam, x1, 0, zz)], (58, 46, 36, 255), 2)
+    # the gap: a deep dark pit
+    quad(d, cam, [(GAP0, 0, -ZW - 300), (GAP0, -600, -ZW - 300), (GAP0, -600, BACKZ), (GAP0, 0, BACKZ)], (30, 22, 18))
+    quad(d, cam, [(GAP1, 0, -ZW - 300), (GAP1, -600, -ZW - 300), (GAP1, -600, BACKZ), (GAP1, 0, BACKZ)], (46, 36, 28))
+    quad(d, cam, [(GAP0, -600, -ZW - 300), (GAP1, -600, -ZW - 300), (GAP1, -600, BACKZ), (GAP0, -600, BACKZ)], (255, 96, 24))
+    pts = [cam.pt(np.array([(GAP0 + GAP1) / 2, -560, zz])) for zz in np.arange(-ZW - 200, BACKZ, 140) if cam.depth(np.array([(GAP0 + GAP1) / 2, -560, zz])) > 40]
+    if pts:
+        glow_at(st, pts, 160 * cam.scale_at(np.array([(GAP0 + GAP1) / 2, -300, 0])), (255, 110, 30), 140, blur=1.0)
+    # the wall and the upper floor
+    cuboid(d, cam, WALL_X, 4200, -400, WALL_H, -ZW - 300, BACKZ, STONE)
+    for yy in np.arange(0, WALL_H, 70):
+        line(d, [P3_(cam, WALL_X - 1, yy, -ZW - 300), P3_(cam, WALL_X - 1, yy, BACKZ)], (60, 46, 36, 255), 2)
+    for z in ZL.values():           # carved hand holds
+        for yy in np.arange(40, WALL_H - 10, 46):
+            a, b = P3_(cam, WALL_X - 2, yy, z - 26), P3_(cam, WALL_X - 2, yy, z + 26)
+            line(d, [a, b], (28, 20, 16, 255), max(2, 7 * cam.scale_at(np.array([WALL_X, yy, z]))))
+    for xx in np.arange(WALL_X, 4200, 120):
+        line(d, [P3_(cam, xx, WALL_H, -ZW - 300), P3_(cam, xx, WALL_H, BACKZ)], (70, 56, 42, 255), 2)
+    # the exit: golden daylight beyond the gate
+    quad(d, cam, [(GATE_X + 20, WALL_H, -ZW - 300), (4200, WALL_H, -ZW - 300), (4200, WALL_H, BACKZ), (GATE_X + 20, WALL_H, BACKZ)], (210, 168, 96))
+    quad(d, cam, [(GATE_X + 20, WALL_H, BACKZ - 2), (4200, WALL_H, BACKZ - 2), (4200, 1400, BACKZ - 2), (GATE_X + 20, 1400, BACKZ - 2)], (236, 196, 120))
+    ex = np.array([3300.0, WALL_H + 260, 100.0])
+    if cam.depth(ex) > 40:
+        x, y = cam.pt(ex)
+        glow_at(st, [(x, y)], 700 * cam.scale_at(ex) + 60, (255, 210, 130), 150, blur=1.0)
+    # torches
+    for i, tp in enumerate(TORCHES):
+        p = np.array(tp)
+        if cam.depth(p) < 40:
+            continue
+        x, y = cam.pt(p)
+        sc = cam.scale_at(p)
+        fl = 1 + 0.15 * math.sin(s * 13 + i * 2.1) + 0.1 * math.sin(s * 7.3 + i)
+        glow_at(st, [(x, y)], 240 * sc * fl, (255, 150, 60), 120, blur=1.0)
+        line(d, [(x, y + 8 * sc), (x, y + 50 * sc)], (40, 28, 20, 255), max(2, 10 * sc))
+        poly(d, [(x - 12 * sc, y + 6 * sc), (x, y - 34 * sc * fl), (x + 12 * sc, y + 6 * sc)], (255, 190, 80, 255))
+        poly(d, [(x - 6 * sc, y + 6 * sc), (x, y - 16 * sc * fl), (x + 6 * sc, y + 6 * sc)], (255, 244, 200, 255))
+
+
+def draw_crusher(d, cam, i):
+    def fn(st, s):
+        dd = ImageDraw.Draw(st)
+        x = CR[i]
+        yb = crusher_y(i, s)
+        for zc in (-ZW + 40, ZW - 40):        # pistons
+            line(dd, [P3_(cam, x, yb + 160, zc), P3_(cam, x, 1100, zc)], (50, 42, 34, 255), max(2, 16 * cam.scale_at(np.array([x, yb + 400, zc]))))
+        cuboid(dd, cam, x - 60, x + 60, yb + 26, yb + 170, -ZW, ZW, (100, 84, 64), (150, 128, 96, 255))
+        for zz in np.arange(-ZW + 15, ZW, 40):            # spikes under it
+            for xo in (-40, 0, 40):
+                a = P3_(cam, x + xo - 14, yb + 26, zz)
+                b = P3_(cam, x + xo + 14, yb + 26, zz)
+                c = P3_(cam, x + xo, yb, zz)
+                poly(dd, [a, c, b], (180, 176, 168, 255))
+    return fn
+
+
+def draw_boulder(st, cam, s):
+    c, ang, whole = boulder(s)
+    d = ImageDraw.Draw(st)
+    if whole:
+        p = np.array([c[0], c[1], BZ])
+        if cam.depth(p) < 40:
+            return
+        x, y = cam.pt(p)
+        r = RB * cam.scale_at(p)
+        ell(d, x, y, r + 3, r + 3, (24, 18, 14, 255))
+        for k in range(6):
+            f = 1 - k / 7
+            g = 70 + 14 * k
+            ell(d, x - r * 0.15 * (k / 5), y - r * 0.2 * (k / 5), r * f, r * f, (g + 10, g, g - 12, 255))
+        for k in range(6):                           # rolling grooves
+            a = ang + k * 1.05
+            pts = [(x + math.cos(a + t) * r * 0.85, y + math.sin(a + t) * r * 0.85) for t in np.linspace(-0.4, 0.4, 6)]
+            line(d, pts, (52, 42, 34, 255), max(2, 5 * r / 100))
+        ell(d, x - r * 0.45, y - r * 0.45, r * 0.18, r * 0.12, (200, 180, 150, 120))
+        # dust it drags behind
+        for k in range(5):
+            q = np.array([c[0] - 110 - 60 * k, 20 + 10 * k, BZ + (k - 2) * 70.0])
+            if cam.depth(q) > 40:
+                qx, qy = cam.pt(q)
+                rr = (40 + 12 * k) * cam.scale_at(q)
+                ell(d, qx, qy, rr, rr * 0.6, (120, 100, 80, 60))
+    else:                                            # burst into rubble under the crusher
+        u = s - SMASH
+        rng = np.random.default_rng(3)
+        q0 = np.array([c[0], 120.0, BZ])
+        if u < 0.2 and cam.depth(q0) > 40:
+            qx, qy = cam.pt(q0)
+            glow_at(st, [(qx, qy)], 400 * cam.scale_at(q0), (255, 230, 190), int(230 * (1 - u / 0.2)), blur=0.6)
+        for k in range(40):
+            v = np.array([rng.uniform(-520, 520), rng.uniform(200, 800), rng.uniform(-520, 520)])
+            uu = min(u, 1.4)
+            q = q0 + v * uu + np.array([0, -1100 * uu * uu, 0])
+            q[1] = max(q[1], 14.0)
+            if cam.depth(q) > 40:
+                qx, qy = cam.pt(q)
+                rr = rng.uniform(16, 46) * cam.scale_at(q)
+                a0 = rng.uniform(0, 6.28) + u * rng.uniform(-6, 6)
+                pts = [(qx + math.cos(a0 + t) * rr * rng.uniform(0.7, 1.1), qy + math.sin(a0 + t) * rr * 0.8) for t in np.linspace(0, 6.28, 7)[:-1]]
+                poly(d, pts, (100, 84, 66, 255), (30, 24, 18, 255), 2)
+        if u < 1.5:
+            q = np.array([c[0], 120.0, BZ])
+            if cam.depth(q) > 40:
+                qx, qy = cam.pt(q)
+                ell(d, qx, qy, (200 + 500 * u) * cam.scale_at(q), (120 + 260 * u) * cam.scale_at(q), (150, 126, 100, int(170 * (1 - u / 1.5))))
+
+
+def draw_gate(st, cam, s):
+    d = ImageDraw.Draw(st)
+    gy = WALL_H + gate_gap(s)
+    top = WALL_H + 380
+    cuboid(d, cam, GATE_X - 30, GATE_X + 30, WALL_H, top + 120, -ZW - 60, -ZW, STONE)
+    cuboid(d, cam, GATE_X - 30, GATE_X + 30, WALL_H, top + 120, ZW, ZW + 60, STONE)
+    cuboid(d, cam, GATE_X - 40, GATE_X + 40, top, top + 120, -ZW - 60, ZW + 60, STONE)
+    bars = (40, 36, 32, 255)
+    hl = (110, 100, 88, 255)
+    for zz in np.arange(-ZW + 20, ZW, 48):
+        a, b = P3_(cam, GATE_X, top, zz), P3_(cam, GATE_X, gy, zz)
+        w = max(2, 12 * cam.scale_at(np.array([GATE_X, gy, zz])))
+        line(d, [a, b], bars, w)
+        line(d, [a, b], hl, max(1, w * 0.3))
+        c = P3_(cam, GATE_X, gy - 30, zz)
+        poly(d, [P3_(cam, GATE_X - 8, gy, zz - 10), c, P3_(cam, GATE_X + 8, gy, zz + 10)], (180, 176, 168, 255))
+    for yy in np.arange(gy + 40, top, 90):
+        line(d, [P3_(cam, GATE_X, yy, -ZW), P3_(cam, GATE_X, yy, ZW)], bars, max(2, 12 * cam.scale_at(np.array([GATE_X, yy, 0]))))
+
+
+# ---------------------------------------------------------------- people
+def colour_of(who, s):
+    if who == "MOT" and s >= GIVE_UP:
+        k = smooth(prog(s, GIVE_UP, GIVE_UP + 0.6))
+        return tuple(int(lerp(a, b, k)) for a, b in zip(COL["MOT"], GREY))
+    if who == "FEAR" and s >= COURAGE_T:
+        k = smooth(prog(s, COURAGE_T, COURAGE_T + 0.4))
+        return tuple(int(lerp(a, b, k)) for a, b in zip(COL["FEAR"], COURAGE))
+    return COL[who]
+
+
+def name_of(who, s):
+    if who == "FEAR" and s >= COURAGE_T + 0.2:
+        return "COURAGE"
+    return NAME[who]
+
+
+def big_face(st, sp, expr, f, s, g):
+    if g < 1.15:
+        face(ImageDraw.Draw(st), sp, expr, f, s)
+        return
+    Rr = 80
+    pat = Image.new("RGBA", (2 * Rr * K, 2 * Rr * K), (0, 0, 0, 0))
+    hx, hy = sp["head"]
+    nx, ny = sp["neck"]
+    face(ImageDraw.Draw(pat), {"head": (Rr, Rr), "neck": (Rr + (nx - hx) / g, Rr + (ny - hy) / g)}, expr, f, s)
+    n = int(2 * Rr * K * g)
+    pat = pat.resize((n, n), Image.LANCZOS)
+    st.alpha_composite(pat, (int(hx * K - n / 2), int(hy * K - n / 2)))
+
+
+def expr_of(who, kind, s):
+    if who == "FEAR":
+        if s >= COURAGE_T:
+            return "determined"
+        return "shocked" if kind in ("stand", "jump") else "nervous"
+    if who == "MOT":
+        return "cry" if kind == "sit" else "happy"
+    if who == "OBS":
+        return "smug" if kind == "stand" else "determined"
+    return "determined"
+
+
+def draw_person(st, cam, who, p, kind, s):
+    sp = cam.pose(p)
+    sc = S * cam.scale_at(p["hip"])
+    g = sc / S
+    col = colour_of(who, s)
+    hot = 1.0 + (1.2 * max(0.0, 1 - abs(s - COURAGE_T - 0.2) / 0.6) if who == "FEAR" else 0.0)
+    glow_at(st, [sp[j] for j in ("head", "neck", "hip", "hl", "hr", "fl", "fr", "kl", "kr")], 26 * sc, col, int(min(255, 120 * hot)), blur=0.7)
+    if who == "OBS" and kind == "run":                 # a red streak behind him
+        a0 = np.array(cam.pt(p["hip"]))
+        a1 = np.array(cam.pt(p["hip"] + np.array([100.0, 0.0, 0.0])))
+        v = a1 - a0
+        v = v / max(1e-3, np.linalg.norm(v))
+        nv = np.array([-v[1], v[0]])
+        for k in range(5):
+            o = a0 + nv * (k - 2) * 14 * g - v * 30 * g
+            line(ImageDraw.Draw(st), [tuple(o), tuple(o - v * (90 + 30 * k) * g)], (255, 80, 60, int(150 - 20 * k)), max(2, 5 * g))
+    body = tuple(int(lerp(c, 255, 0.35)) for c in col)
+    figure(st, sp, sc * 1.1, light=(0.4, -0.9), body=body)
+    f = 1 if sp["head"][0] >= sp["neck"][0] - 2 else -1
+    big_face(st, sp, expr_of(who, kind, s), f, s, g)
+    return sp, g
+
+
+# ---------------------------------------------------------------- time
+def rate(s):
+    r = 1.0
+    if SMASH - 0.15 <= s < SMASH + 0.4 or 1.65 <= s < 1.95:
+        r = 0.45
+    if D_DIVE0 + 0.1 <= s < GATE1 + 0.2:
+        r = 0.5
+    if COURAGE_T - 0.05 <= s < COURAGE_T + 0.35:
+        r = 0.55
+    return r * SPEED
+
+
+_V, _S = [0.0], [0.0]
+while _S[-1] < S_END:
+    _S.append(_S[-1] + rate(_S[-1]) / 240)
+    _V.append(_V[-1] + 1 / 240)
+DUR = _V[-1]
+NF = int(round(DUR * FPS))
+
+
+def story(t):
+    return float(np.interp(t, _V, _S))
+
+
+def video_of(s):
+    return float(np.interp(s, _S, _V))
+
+
+# ---------------------------------------------------------------- HUD
+def stage_of(s):
+    if s < F_EDGE - 0.1:
+        return 1, "THE CRUSHERS"
+    if s < 7.9:
+        return 2, "THE GAP"
+    if s < F_CLIMB1 + 0.2:
+        return 3, "THE WALL"
+    return 4, "THE GATE"
+
+
+STAGE_T = [0.0, F_EDGE - 0.1, 7.9, F_CLIMB1 + 0.2]
+
+
+def bubble(dd, x, y, txt, col, size=42, pop=1.0):
+    size = int(size * pop)
+    f = font(BOLD, size)
+    w = sum(f.getlength(c) for c in txt) + 3 * len(txt) + 40
+    x = clamp(x, w / 2 + 24, W - w / 2 - 24)
+    y = clamp(y, 400, H - 220)
+    dd.polygon([(x - 12, y + size * 0.85 - 2), (x + 12, y + size * 0.85 - 2), (x, y + size * 0.85 + 16)], fill=col + (255,))
+    dd.rounded_rectangle((x - w / 2, y - size * 0.78, x + w / 2, y + size * 0.88), 20, fill=(14, 12, 12, 235), outline=col + (255,), width=4)
+    PW.spaced(dd, x, y - size * 0.56, txt, f, (250, 250, 252, 255), 3)
+
+
+SAYS = [("MOT", 1.9, 2.7, "EASY!"), ("FEAR", 1.6, 2.6, "WAIT..."), ("FEAR", 3.25, 3.75, "AAAH!"), ("DIS", NOW, NOW + 0.7, "NOW!"),
+        ("FEAR", NO, NO + 0.9, "NO NO NO!"), ("DIS", JUMPS, JUMPS + 1.0, "JUMP!"), ("MOT", FIRST1 + 0.1, GIVE_UP - 0.1, "I CAN'T."),
+        ("DIS", D_CLIMB1 + 0.4, D_CLIMB1 + 1.4, "CLIMB!"), ("DIS", 12.0, 13.0, "DON'T LOOK DOWN!"), ("DIS", 14.8, 15.3, "GO!")]
+
+
+def hud(im, s, heads):
+    dd = ImageDraw.Draw(im)
+    if s < END_CARD:
+        PW.spaced(dd, W / 2, 62, "WHO ESCAPES", font(BOLD, 64), (246, 246, 250, 255), 4)
+        PW.spaced(dd, W / 2, 134, "THE TEMPLE?", font(BOLD, 64), (255, 186, 60, 255), 4)
+        n, nm = stage_of(s)
+        txt = f"STAGE {n}/4  ·  {nm}"
+        f = font(BOLD, 32)
+        w = sum(f.getlength(c) for c in txt) + 4 * len(txt) + 50
+        dd.rounded_rectangle((W / 2 - w / 2, 214, W / 2 + w / 2, 266), 26, fill=(20, 14, 10, 220), outline=(255, 186, 60, 255), width=3)
+        PW.spaced(dd, W / 2, 221, txt, f, (255, 230, 180, 255), 4)
+        t0 = STAGE_T[n - 1]
+        if n > 1 and t0 <= s < t0 + 1.2 and not (FIRST0 <= s < FIRST1 + 0.2):   # the stage name, big
+            a = smooth(prog(s, t0, t0 + 0.2)) * (1 - smooth(prog(s, t0 + 0.9, t0 + 1.2)))
+            PW.spaced(dd, W / 2, 330, nm, font(BOLD, 84), (255, 255, 255, int(255 * a)), 6)
+    for who, t0, t1, txt in SAYS:
+        if t0 <= s < t1 and who in heads:
+            x, y, g = heads[who]
+            if 0 <= x <= W and 0 <= y <= H:
+                pop = 1 + 0.3 * max(0.0, 1 - (s - t0) / 0.12)
+                bubble(dd, x, y - 60 - 70 * g, txt, colour_of(who, s), pop=pop)
+    for t0, big, small, col in ((FIRST0 + 0.2, "1ST", "", COL["OBS"]), (F_DIVE1 + 0.05, "2ND", "", COURAGE), (D_DIVE1 + 0.3, "3RD", "+1 SAVED", COL["DIS"])):
+        if t0 <= s < t0 + 1.4:
+            a = smooth(prog(s, t0, t0 + 0.12)) * (1 - smooth(prog(s, t0 + 1.1, t0 + 1.4)))
+            sz = int(170 * (1 + 0.25 * max(0.0, 1 - (s - t0) / 0.15)))
+            PW.spaced(dd, W / 2, 430, big, font(BOLD, sz), (255, 255, 255, int(255 * a)), 6)
+            if small:
+                PW.spaced(dd, W / 2, 430 + sz * 1.05, small, font(BOLD, 56), col + (int(255 * a),), 4)
+    if COURAGE_T <= s < F_DIVE1:                                 # FEAR -> COURAGE
+        a = smooth(prog(s, COURAGE_T, COURAGE_T + 0.15))
+        f = font(BOLD, 64)
+        PW.spaced(dd, W / 2 - 170, 360, "FEAR", f, COL["FEAR"] + (int(255 * a),), 4)
+        PW.spaced(dd, W / 2, 360, "→", f, (255, 255, 255, int(255 * a)), 4)
+        PW.spaced(dd, W / 2 + 210, 360, "COURAGE", f, COURAGE + (int(255 * a),), 4)
+    if GIVE_UP <= s < GIVE_UP + 1.6 and "MOT" in heads:            # GAVE UP, stamped
+        x, y, g = heads["MOT"]
+        a = smooth(prog(s, GIVE_UP, GIVE_UP + 0.15)) * (1 - smooth(prog(s, GIVE_UP + 1.3, GIVE_UP + 1.6)))
+        PW.spaced(dd, clamp(x, 200, W - 200), clamp(y - 60 - 70 * g, 420, H - 200), "GAVE UP", font(BOLD, 60), (210, 210, 220, int(255 * a)), 6)
+    if s >= END_CARD:                                            # the end card
+        a = smooth(prog(s, END_CARD, END_CARD + 0.4))
+        dd.rectangle((0, 0, W, H), fill=(6, 4, 4, int(190 * a)))
+        PW.spaced(dd, W / 2, 520, "WHICH ONE", font(BOLD, 100), (250, 250, 252, int(255 * a)), 5)
+        PW.spaced(dd, W / 2, 640, "ARE YOU?", font(BOLD, 100), (255, 186, 60, int(255 * a)), 5)
+        rows = [("OBSESSION", COL["OBS"], "1ST"), ("COURAGE", COURAGE, "2ND"), ("DISCIPLINE", COL["DIS"], "3RD  +1 SAVED"), ("MOTIVATION", GREY, "GAVE UP")]
+        for j, (nm, col, res) in enumerate(rows):
+            b = a * smooth(prog(s, END_CARD + 0.3 + 0.25 * j, END_CARD + 0.5 + 0.25 * j))
+            y = 860 + j * 100
+            dd.rounded_rectangle((150, y - 10, W - 150, y + 70), 18, fill=(18, 14, 12, int(220 * b)), outline=col + (int(255 * b),), width=3)
+            PW.spaced(dd, 380, y + 6, nm, font(BOLD, 44), col + (int(255 * b),), 4)
+            PW.spaced(dd, 760, y + 6, res, font(BOLD, 44), (250, 250, 252, int(255 * b)), 3)
+
+
+# ---------------------------------------------------------------- frame
+_yy, _xx = np.mgrid[0:H, 0:W].astype(np.float32)
+VIG = (0.38 + 0.72 * np.exp(-(((_xx - W / 2) / (W * 0.7)) ** 2 + ((_yy - H * 0.58) / (H * 0.55)) ** 2)))[..., None]
+DUST = [(np.random.default_rng(9).uniform(-900, 3600), np.random.default_rng(10 + k).uniform(0, 700), np.random.default_rng(30 + k).uniform(-300, 340))
+        for k in range(1)]
+_R = np.random.default_rng(9)
+MOTES = [(_R.uniform(-900, 3600), _R.uniform(0, 800), _R.uniform(-300, 340), _R.uniform(0, 6.28)) for _ in range(260)]
+
+
+def frame_story(t):
+    s = story(t)
+    cam = camera(s)
+    st = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 255))
+    draw_temple(st, cam, s)
+    items = []
+    for i in range(3):
+        items.append((cam.depth(np.array([CR[i], 300.0, 0.0])), draw_crusher(None, cam, i)))
+    c, _, _ = boulder(s)
+    items.append((cam.depth(np.array([c[0], c[1], BZ])), lambda st_, s_: draw_boulder(st_, cam, s_)))
+    items.append((cam.depth(np.array([GATE_X, WALL_H + 200, 0.0])), lambda st_, s_: draw_gate(st_, cam, s_)))
+    people = {}
+    for who in ("MOT", "OBS", "DIS", "FEAR"):
+        p, kind = pose_of(who, s)
+        if min(cam.depth(v) for v in p.values()) < 150:
+            continue
+        people[who] = (p, kind)
+        dep = cam.depth(p["hip"])
+        if p["hip"][0] > GATE_X and cam.C[0] < GATE_X:           # beyond the gate: behind its bars
+            dep = max(dep, cam.depth(np.array([GATE_X, WALL_H + 200, 0.0])) + 1)
+        items.append((dep, ("P", who)))
+    if "MOT" in people and people["MOT"][1] == "sit":           # the block he sits on
+        x = people["MOT"][0]["hip"][0]
+        items.append((cam.depth(np.array([x, 30, ZL["MOT"]])) + 30, lambda st_, s_, x=x: cuboid(ImageDraw.Draw(st_), cam, x - 50, x + 40, 0, 62, ZL["MOT"] - 45, ZL["MOT"] + 45, STONE)))
+    items.sort(key=lambda q: -q[0])
+    heads = {}
+    for dep, it in items:
+        if isinstance(it, tuple):
+            who = it[1]
+            p, kind = people[who]
+            sp, g = draw_person(st, cam, who, p, kind, s)
+            heads[who] = (sp["head"][0], sp["head"][1], g)
+        else:
+            it(st, s)
+    d = ImageDraw.Draw(st)
+    for x, y, z, ph in MOTES:                                    # dust in the torch light
+        q = np.array([x + 20 * math.sin(s * 0.5 + ph), y + 30 * math.sin(s * 0.3 + ph), z])
+        if cam.depth(q) > 60:
+            px, py = cam.pt(q)
+            if 0 <= px < W and 0 <= py < H:
+                r = 2.2 * cam.scale_at(q)
+                ell(d, px, py, r, r, (255, 210, 150, 90))
+    for i in range(3):                                           # slam dust
+        for ts in SLAMS[i]:
+            u = s - ts
+            if 0 <= u < 0.6:
+                q = np.array([CR[i], 20.0, -ZW + 30])
+                if cam.depth(q) > 40:
+                    px, py = cam.pt(q)
+                    ell(d, px, py, (90 + 300 * u) * cam.scale_at(q), (24 + 60 * u) * cam.scale_at(q), (150, 126, 100, int(150 * (1 - u / 0.6))))
+    im = st.resize((W, H), Image.LANCZOS)
+    a = np.asarray(im.convert("RGB"), np.float32) * VIG
+    a = hq.bloom(np.clip(a, 0, 255).astype(np.uint8), 0.45, thr=175)
+    im = Image.fromarray(a).convert("RGBA")
+    dd = ImageDraw.Draw(im)
+    if s < END_CARD:
+        placed = []
+        for who, (hx, hy, g) in sorted(heads.items(), key=lambda q: q[1][1]):
+            if 0 < hx < W and 300 < hy < H:
+                ty = hy - 36 - 40 * g
+                for px_, py_ in placed:
+                    if abs(px_ - hx) < 190 and abs(py_ - ty) < 40:
+                        ty = py_ - 40
+                placed.append((hx, ty))
+                PW.spaced(dd, hx, ty, name_of(who, s), font(BOLD, 30), colour_of(who, s) + (245,), 3)
+    hud(im, s, heads)
+    return im
+
+
+def frame(t):
+    return np.asarray(brand.tag(frame_story(t)).convert("RGB"))
+
+
+def render(i):
+    return frame(i / FPS).tobytes()
+
+
+# ---------------------------------------------------------------- sound
+MUSIC = "Crossing the Chasm.mp3"
+
+
+def audio():
+    n = int(DUR * SR)
+    out = np.zeros((n, 2))
+    put(out, track(MUSIC, 0.0, DUR), 0.0, 0.75, fin=0.05, fout=1.2)
+    tt = np.arange(n) / SR
+    rum = noise(DUR, 4, lo=25, hi=160)[:n]
+    rum = np.pad(rum, (0, n - len(rum))) * np.clip(1 - np.maximum(0, tt - video_of(SMASH)) * 3, 0, 1) * 0.35
+    out += rum[:, None]
+
+    def burst(at, dur, lo, hi, g, seed):
+        mix_in(out, noise(dur, seed, lo=lo, hi=hi)[:int(dur * SR)] * env(int(dur * SR), 0.002, dur * 0.8), at, g, 0.0)
+    for i, sl in enumerate(SLAMS):
+        for ts in sl:
+            burst(video_of(ts), 0.35, 40, 1800, 0.6, 10 + i * 5 + int(ts))
+            mix_in(out, tone(60, 0.4, (1, 2), a=0.002, d=0.35), video_of(ts), 0.4, 0.0)
+    burst(video_of(SMASH), 1.0, 30, 3000, 1.0, 40)
+    mix_in(out, tone(40, 1.2, (1, 2), a=0.002, d=1.1), video_of(SMASH), 0.8, 0.0)
+    for tj in (2.25, 2.46, D_JUMP, F_JUMP):
+        burst(video_of(tj), 0.3, 400, 4000, 0.25, int(tj * 10))
+    mix_in(out, tone(880, 0.6, (1, 1.5, 2), a=0.01, d=0.5), video_of(FIRST0 + 0.2), 0.3, 0.0)
+    mix_in(out, tone(660, 0.9, (1, 1.5, 2), a=0.02, d=0.8), video_of(COURAGE_T), 0.35, 0.0)
+    for t0 in (F_DIVE1 + 0.05, D_DIVE1 + 0.3):
+        mix_in(out, tone(880, 0.6, (1, 1.5, 2), a=0.01, d=0.5), video_of(t0), 0.3, 0.0)
+    burst(video_of(GATE0), GATE1 - GATE0, 200, 1200, 0.2, 50)                 # the gate's chains
+    burst(video_of(GATE1), 0.8, 40, 2500, 1.0, 51)
+    mix_in(out, tone(45, 0.9, (1, 2), a=0.002, d=0.8), video_of(GATE1), 0.7, 0.0)
+    out *= np.clip((DUR - tt) / 1.0, 0.0, 1)[:, None]
+    out /= max(1.0, np.abs(out).max() / 0.9)
+    return out
+
+
+def main():
+    os.makedirs(os.path.join(HERE, "temple"), exist_ok=True)
+    if "--stills" in sys.argv:
+        ss = [0.4, 1.3, 1.8, 2.8, 3.5, NOW + 0.1, 4.4, SMASH + 0.1, NO + 0.3, JUMPS + 0.5, F_JUMP + 0.4, 8.6, FIRST0 + 0.4,
+              GIVE_UP + 0.3, 12.5, 14.0, COURAGE_T + 0.2, F_DIVE0 + 0.3, D_DIVE0 + 0.35, END_CARD + 1.5]
+        ts = [float(a) for a in sys.argv[2:]] or [video_of(x) for x in ss]
+        cols = 5
+        rows = math.ceil(len(ts) / cols)
+        tw, th = W // 4, H // 4
+        sheet = Image.new("RGB", (tw * cols, th * rows))
+        for j, t in enumerate(ts):
+            sheet.paste(Image.fromarray(frame(t)).resize((tw, th), Image.LANCZOS), ((j % cols) * tw, (j // cols) * th))
+        p = os.path.join(HERE, "temple", "stills.png")
+        sheet.save(p)
+        print(p, "duration", round(DUR, 1))
+        return
+    out = sys.argv[1]
+    silent = "--silent" in sys.argv
+    wav = out + ".wav"
+    if not silent:
+        write_wav(wav, audio())
+    cmd = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-"]
+    cmd += ([] if silent else ["-i", wav])
+    cmd += ["-c:v", "libx264", "-preset", "slow", "-crf", "17", "-pix_fmt", "yuv420p"]
+    cmd += ([] if silent else ["-af", "loudnorm=I=-13:TP=-1.5:LRA=11", "-ar", "44100", "-c:a", "aac", "-b:a", "192k", "-shortest"])
+    cmd += ["-movflags", "+faststart", out]
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    with Pool(os.cpu_count()) as pool:
+        for b in pool.imap(render, range(NF), chunksize=2):
+            p.stdin.write(b)
+    p.stdin.close()
+    p.wait()
+    if not silent:
+        os.remove(wav)
+    print(out)
+    print(f'Credit: Music: "{MUSIC[:-4]}" by Kevin MacLeod (incompetech.com), CC BY 4.0')
+
+
+if __name__ == "__main__":
+    main()

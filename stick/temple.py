@@ -198,7 +198,7 @@ def move(kind, u, dur, a, z):
         p = pose3(BAL, 0.4 + (u * 2.2) % 2.0, (a[0], z), 0.0, S)
         return shift(grounded(p, a[1]), dx=-14 * math.sin(u * 9) * (1 - k))
     if kind == "sit":                 # a = (x, y): face in his hands
-        p = pose3(SIT, 1.4 + (u * 0.4) % 3.5, (a[0], z), -math.pi / 2, S)
+        p = pose3(SIT, 1.4 + (u * 0.4) % 3.5, (a[0], z), math.pi, S)      # side on: you see him sitting
         return grounded(p, a[1])
     if kind == "duck":                # a = (x0, x1, y): a low dive under the gate
         x = lerp(a[0], a[1], k)
@@ -267,7 +267,7 @@ PLANS = {
             S_(OBS_C0 + CD + 0.3, OBS_C0 + CD + 1.6, "run", WALL_X + 40, EXIT_X + 60, Y2),
             S_(OBS_C0 + CD + 1.6, FIRST1, "stand", EXIT_X + 60, Y2, JOY, -math.pi / 2), S_(FIRST1, 99, "run", EXIT_X + 60, EXIT_X + 6000, Y2)],
     "MOT": [S_(0.0, 2.46, "run", 95, G_TAKE, 0), S_(2.46, 2.46 + J_DUR, "jump", G_TAKE, G_LAND, 0, 150),
-            S_(2.46 + J_DUR, 3.9, "run", G_LAND, 2010, 0), S_(3.9, 99, "sit", 2010, 0)],
+            S_(2.46 + J_DUR, 3.9, "run", G_LAND, 1975, 0), S_(3.9, 99, "sit", 1975, 0)],
     "DIS": [S_(0.0, 1.3, "run", 40, 720, 0), S_(1.3, NOW, "stand", 720, 0, IDLE, 0.0),
             S_(NOW, NOW + 0.28, "stand", 720, 0, POINT, 0.0),
             S_(NOW + 0.28, F_EDGE - 0.05, "run", 720, G_TAKE, 0), S_(F_EDGE - 0.05, D_JUMP, "stand", G_TAKE, 0, POINT, 0.0),
@@ -317,12 +317,12 @@ SHOTS = [   # (from, target fn, zoom, cut?, yaw) - a side view that follows the 
     (NOW - 0.1, lambda s: focus("FEAR", s, 170, 60), 1.3, False, 0.0),
     (SMASH - 0.3, lambda s: np.array([760.0, 260.0, 0.0]), 1.0, False, 0.0),
     (F_EDGE - 0.1, lambda s: np.array([(GAP0 + GAP1) / 2, 170.0, 0.0]), 0.95, False, 0.0),
-    (F_JUMP + J_DUR + 0.9, lambda s: np.array([CLIMB_X + 40, 200.0, 0.0]), 1.0, False, -0.55),
-    (D_CLIMB0 - 0.1, lambda s: focus("DIS", s, 60, 40), 1.25, False, -0.6),
+    (F_JUMP + J_DUR + 0.9, lambda s: np.array([CLIMB_X + 40, 200.0, 0.0]), 1.0, False, 0.0),
+    (D_CLIMB0 - 0.1, lambda s: focus("DIS", s, 60, 40), 1.25, False, 0.0),
     (FIRST0 + 0.3, lambda s: np.array([EXIT_X, Y2 + 190, 0.0]), 1.45, True, 0.0),
-    (FIRST1, lambda s: focus("DIS", s, 60, 40), 1.25, True, -0.6),
-    (D_CLIMB1 + 0.3, lambda s: np.array([CLIMB_X + 60, 250.0, 0.0]), 1.0, False, -0.5),
-    (F_CLIMB0 - 0.1, lambda s: focus("FEAR", s, 60, 40), 1.25, False, -0.6),
+    (FIRST1, lambda s: focus("DIS", s, 60, 40), 1.25, True, 0.0),
+    (D_CLIMB1 + 0.3, lambda s: np.array([CLIMB_X + 60, 250.0, 0.0]), 1.0, False, 0.0),
+    (F_CLIMB0 - 0.1, lambda s: focus("FEAR", s, 60, 40), 1.25, False, 0.0),
     (F_CLIMB1 + 0.3, lambda s: np.array([2760.0, Y2 + 190, 0.0]), 1.1, False, 0.0),
     (18.6, lambda s: focus("FEAR", s, 40, 80), 1.6, False, 0.0),
     (F_DIVE0 - 0.05, lambda s: np.array([2900.0, Y2 + 170, 0.0]), 1.2, False, 0.0),
@@ -440,18 +440,31 @@ def draw_temple(st, cam, s):
     quad(d, cam, [(WALL_X, WALL_H, -ZW - 300), (4200, WALL_H, -ZW - 300), (4200, WALL_H, BACKZ), (WALL_X, WALL_H, BACKZ)], tuple(int(c * 1.35) for c in STONE))
     line(d, [P3_(cam, WALL_X, WALL_H, -ZW - 300), P3_(cam, WALL_X, WALL_H, BACKZ)], PAL["crush_e"] + (255,), 5)
     line(d, [P3_(cam, WALL_X, WALL_H, -ZW - 300), P3_(cam, 4200, WALL_H, -ZW - 300)], PAL["crush_e"] + (255,), 5)
-    for yy in np.arange(0, WALL_H, 70):
-        line(d, [P3_(cam, WALL_X - 1, yy, -ZW - 300), P3_(cam, WALL_X - 1, yy, BACKZ)], PAL["mortar"] + (255,), 2)
-    for who in ("OBS", "DIS", "FEAR"):                         # wooden ladders leaning on the wall
+    FZ = -ZW - 300
+    for yy in np.arange(WALL_H - 60, 0, -60):                              # bricks on the block's face
+        line(d, [P3_(cam, WALL_X, yy, FZ - 1), P3_(cam, 4200, yy, FZ - 1)], PAL["mortar"] + (255,), 3)
+        off = 60 if int(yy / 60) % 2 else 0
+        for xx in np.arange(WALL_X + off, 4200, 120):
+            line(d, [P3_(cam, xx, yy, FZ - 1), P3_(cam, xx, yy + 60, FZ - 1)], PAL["mortar"] + (255,), 3)
+    line(d, [P3_(cam, WALL_X, 0, FZ - 2), P3_(cam, WALL_X, WALL_H, FZ - 2)], PAL["hold"] + (255,), 8)     # its left edge
+    line(d, [P3_(cam, WALL_X, WALL_H, FZ - 2), P3_(cam, 4200, WALL_H, FZ - 2)], tuple(min(255, int(c * 1.6)) for c in PAL["crush_e"]) + (255,), 6)
+    sc_ = cam.scale_at(np.array([LX0, 150.0, 0.0]))
+    top = WALL_H + 40
+    v = np.array([SLOPE, 1.0]) / math.hypot(SLOPE, 1.0)                     # up the ladder
+    nv = np.array([v[1], -v[0]])                                           # across it (in the picture plane)
+    for who in ("FEAR", "DIS", "OBS"):                                     # wooden ladders leaning on the block's left edge
         z = ZL[who]
-        top = WALL_H + 40
-        for zz in (z - LAD_W, z + LAD_W):
-            line(d, [P3_(cam, LX0, 0, zz), P3_(cam, LX0 + SLOPE * top, top, zz)], (40, 26, 16, 255), max(3, 12 * cam.scale_at(np.array([LX0, 100, z]))))
-            line(d, [P3_(cam, LX0, 0, zz), P3_(cam, LX0 + SLOPE * top, top, zz)], (150, 104, 60, 255), max(2, 8 * cam.scale_at(np.array([LX0, 100, z]))))
+        foot, head = np.array([LX0, 0.0]), np.array([LX0 + SLOPE * top, top])
+        for sgn in (-1, 1):
+            a_ = P3_(cam, *(foot + nv * sgn * LAD_W), z)
+            b_ = P3_(cam, *(head + nv * sgn * LAD_W), z)
+            line(d, [a_, b_], (40, 26, 16, 255), max(3, 12 * sc_))
+            line(d, [a_, b_], (160, 112, 64, 255), max(2, 8 * sc_))
         for yy in np.arange(RUNG, top, RUNG):
-            a_, b_ = P3_(cam, LX0 + SLOPE * yy, yy, z - LAD_W), P3_(cam, LX0 + SLOPE * yy, yy, z + LAD_W)
-            line(d, [a_, b_], (40, 26, 16, 255), max(3, 9 * cam.scale_at(np.array([LX0, yy, z]))))
-            line(d, [a_, b_], (176, 126, 76, 255), max(2, 6 * cam.scale_at(np.array([LX0, yy, z]))))
+            c_ = np.array([LX0 + SLOPE * yy, yy])
+            a_, b_ = P3_(cam, *(c_ - nv * LAD_W), z), P3_(cam, *(c_ + nv * LAD_W), z)
+            line(d, [a_, b_], (40, 26, 16, 255), max(3, 9 * sc_))
+            line(d, [a_, b_], (186, 134, 80, 255), max(2, 6 * sc_))
     for xx in np.arange(WALL_X, 4200, 120):
         line(d, [P3_(cam, xx, WALL_H, -ZW - 300), P3_(cam, xx, WALL_H, BACKZ)], PAL["tile"] + (255,), 2)
     # the exit: golden daylight beyond the gate

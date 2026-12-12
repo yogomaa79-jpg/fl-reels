@@ -322,3 +322,13 @@ Music: Bittersweet (bench) + Rynos Theme (hit at the door). Old v1: stick/money.
 - Polish the owner asked for ("professional, smooth"): run stride measured 266 / walk 193 per cycle (no foot sliding),
   2-sample motion blur, a lagged follow camera (never across a cut), 0.28 s blends between moves.
 - Files: `stick/growth.mp4`, `stick/growth-nosound.mp4`.
+
+## Growth: pro-look pass (Dec 12)
+Added to `growth.py`, no new story events:
+- Blocks are lit: the front face darkens downward (AO), there is a bevel strip under the top edge, and the corners are outlined.
+  - All of this is drawn opaque. Drawing RGBA straight onto the frame *replaces* pixels, so translucent effects go on
+    an overlay and are composited.
+- Depth of field: the sky and towers are blurred (`soften`); blurred foreground pillar stubs and motes add parallax.
+- Contact shadow under GROWTH's feet (only where a floor exists), dust puffs at landings (`LANDS`), sparks at ledge
+  grips (`GRIPS`), and spray off the wave.
+- SFX: landing thuds, spark crackles, whooshes from the swinging block.

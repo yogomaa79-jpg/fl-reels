@@ -22,7 +22,7 @@ import sys
 from multiprocessing import Pool
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import perfect_wave as PW  # noqa
@@ -571,9 +571,23 @@ def P(cam, x, y, z=0.0):
 
 
 def block(d, cam, x0, x1, y0, y1, col=STEEL, edge=True, z0=-260.0, z1=260.0):
+    """a lit block: shaded faces, the front face darkening downward (ambient occlusion), a bevel highlight
+    under the top edge, dark outlines on the corners"""
     cuboid(d, cam, x0, x1, y0, y1, z0, z1, col)
+    sc = cam.scale_at(np.array([x0, y1, z0]))
+    mix = lambda a, b, k: tuple(int(lerp(u, v, k)) for u, v in zip(a, b)) + (255,)   # opaque: keeps the layer solid
+    front = tuple(int(c * 0.8) for c in col)
+    yb = max(y0, y1 - 520)
+    for k in range(1, 9):                                        # the front face darkens toward the bottom
+        ya = y1 - (y1 - yb) * k / 8
+        poly(d, [P(cam, x0, ya, z0), P(cam, x1, ya, z0), P(cam, x1, y0, z0), P(cam, x0, y0, z0)], mix(front, (0, 0, 0), 0.07 * k))
+    hi = tuple(min(255, int(c * 1.6 + 40)) for c in col)        # bevel: a light strip under the top edge
+    poly(d, [P(cam, x0, y1, z0), P(cam, x1, y1, z0), P(cam, x1, y1 - 14, z0), P(cam, x0, y1 - 14, z0)], mix(front, hi, 0.45))
+    for x in (x0, x1):                                           # corner outlines
+        line(d, [P(cam, x, y1, z0), P(cam, x, yb, z0)], mix(front, INK, 0.6), max(1.5, 3 * sc))
     if edge:
-        line(d, [P(cam, x0, y1, z0), P(cam, x1, y1, z0)], EDGE + (255,), max(2, 5 * cam.scale_at(np.array([x0, y1, z0]))))
+        line(d, [P(cam, x0, y1, z0), P(cam, x1, y1, z0)], mix(front, EDGE, 0.35), max(4, 16 * sc))
+        line(d, [P(cam, x0, y1, z0), P(cam, x1, y1, z0)], EDGE + (255,), max(2, 5 * sc))
 
 
 def sky(st, cam, s, top, bot):
@@ -581,6 +595,12 @@ def sky(st, cam, s, top, bot):
     k = np.linspace(0, 1, a.shape[0])[:, None, None]
     a[:] = np.array(top, np.float32) * (1 - k) + np.array(bot, np.float32) * k
     st.alpha_composite(Image.fromarray(a.astype(np.uint8)).convert("RGBA").resize(st.size, Image.BILINEAR))
+
+
+def soften(st, r):
+    """blur the whole layer (done at half size: cheap)"""
+    sm = st.resize((st.size[0] // 4, st.size[1] // 4), Image.BILINEAR).filter(ImageFilter.GaussianBlur(r))
+    st.paste(sm.resize(st.size, Image.BILINEAR))
 
 
 def sunset_k(cam):
@@ -613,6 +633,8 @@ def draw_world(st, cam, s, room):
             q = [np.array([x - w, -800, z]), np.array([x + w, -800, z]), np.array([x + w, hgt, z]), np.array([x - w, hgt, z])]
             if min(cam.depth(v) for v in q) > 50:
                 poly(d, [cam.pt(v) for v in q], col + (255,))
+    soften(st, 2.2 if not room else 1.2)                       # depth of field: the far city is out of focus
+    d = ImageDraw.Draw(st)
     if room:
         draw_room(st, d, cam, s)
         return
@@ -837,6 +859,124 @@ def draw_person(st, cam, p, col, expr, s, phone=False):
     return sp, g
 
 
+# ---------------------------------------------------------------- the polish: depth, contact, particles
+LANDS = [(G_LEAP2 + 1.0 - 0.24, P4_X + 60, Y3), (BOULDER_JUMP + 0.76, BJ_X + 90, ground_y(BJ_X + 90)),
+         (SLIP_T + 0.5, SLIP_X - 35, ground_y(SLIP_X - 35)), (G_UP + 0.05, GAP1 + 70, P2_Y), (C_UP + 0.05, CLIFF_X + 70, CLIFF_Y)] + \
+        [(PLAT_T0 + 0.3 + (k + 1) * HOP - 0.24, PLATS[k], Y4) for k in range(3)]
+GRIPS = [(G_CATCH, L1X, L1Y), (C_CATCH, L2X, L2Y)]
+
+
+def floor_here(x, s):
+    """is there a floor under x right now? (not over a gap, not where a platform blew up)"""
+    if GAP0 < x < GAP1 or BR1 < x < P4_X or SL1 + 130 < x < CLIFF_X and not any(abs(x - c) < 85 and plat_alive(i, s)[0] for i, c in enumerate(PLATS)):
+        return False
+    return True
+
+
+def contact_shadow(st, cam, p, s):
+    """a soft dark pool on the floor under the feet; it shrinks and fades as he leaves the ground"""
+    x = p["hip"][0]
+    if not floor_here(x, s):
+        return
+    gy = ground_y(x)
+    hgt = min(p["fl"][1], p["fr"][1]) - gy
+    if not -25 < hgt < 260:
+        return
+    k = 1 - clamp(hgt / 260)
+    sc = cam.scale_at(np.array([x, gy, 0]))
+    w = 70 * sc * (0.6 + 0.4 * k)
+    pts = [P(cam, x + dx, gy, -40) for dx in np.linspace(-w / sc, w / sc, 5)]
+    glow_at(st, pts, 34 * sc, (0, 0, 0), int(235 * k), blur=0.45)
+
+
+def sparks(st, cam, s):
+    """sparks fly where a hand slams onto an edge"""
+    d = ImageDraw.Draw(st)
+    for t0, x, y in GRIPS:
+        u = s - t0
+        if not 0 <= u < 0.5:
+            continue
+        rng = np.random.default_rng(int(t0 * 100))
+        sc = cam.scale_at(np.array([x, y, 0]))
+        glow_at(st, [P(cam, x, y)], 70 * sc, (255, 210, 130), int(200 * (1 - u / 0.5)), blur=0.6)
+        for _ in range(22):
+            a = rng.uniform(0.2, math.pi - 0.2)
+            v = rng.uniform(250, 650)
+            vx, vy = math.cos(a) * v, math.sin(a) * v
+            life = rng.uniform(0.25, 0.5)
+            if u > life:
+                continue
+            qx, qy = x + vx * u, y + vy * u - 1400 * u * u
+            px, py = x + vx * (u - 0.03), y + vy * (u - 0.03) - 1400 * (u - 0.03) ** 2
+            al = int(255 * (1 - u / life))
+            line(d, [P(cam, px, py), P(cam, qx, qy)], (255, 230, 160, al), max(1.5, 4 * sc))
+
+
+def dust(st, cam, s):
+    """puffs of dust roll out along the floor where feet or a body land"""
+    d = ImageDraw.Draw(st)
+    for t0, x, y in LANDS:
+        u = s - t0
+        if not 0 <= u < 0.7:
+            continue
+        rng = np.random.default_rng(int(t0 * 100) + 5)
+        sc = cam.scale_at(np.array([x, y, 0]))
+        for _ in range(14):
+            dirn = rng.choice([-1, 1])
+            v = rng.uniform(120, 340)
+            qx = x + dirn * v * (1 - math.exp(-u * 4)) / 4 * 4
+            qy = y + 10 + rng.uniform(10, 50) * u
+            r = (rng.uniform(7, 15) + 34 * u) * sc
+            c = P(cam, qx, qy, rng.uniform(-120, 40))
+            ell(d, c[0], c[1], r, r * 0.7, (160, 170, 195, int(rng.uniform(70, 120) * (1 - u / 0.7))))
+
+
+_FG = np.random.default_rng(11)
+FG_STUBS = [(x, _FG.uniform(40, 90), _FG.uniform(0.05, 0.32)) for x in np.arange(-400, 8200, 1500.0) + _FG.uniform(-300, 300, 6)]
+FG_MOTES = [(_FG.uniform(-800, 8400), _FG.uniform(-300, 1600), _FG.uniform(6, 16)) for _ in range(40)]
+
+
+def foreground(st, cam, s):
+    """things close to the lens, far out of focus: dark pillar stubs along the bottom and drifting motes -
+    they slide past faster than the course (parallax) and make the shot feel deep"""
+    lw, lh = st.size[0] // 4, st.size[1] // 4
+    q = lw / W
+    fg = Image.new("RGBA", (lw, lh), (0, 0, 0, 0))
+    d = ImageDraw.Draw(fg)
+    zf = cam.C[2] + 1300.0
+    for x, w, top in FG_STUBS:
+        a = cam.pt(np.array([x - w, 0, zf]))
+        b = cam.pt(np.array([x + w, 0, zf]))
+        if b[0] < -200 or a[0] > W + 200:
+            continue
+        yt = H * (1 - top)
+        d.rectangle((a[0] * q, yt * q, b[0] * q, lh), fill=(6, 8, 14, 235))
+        d.rectangle((b[0] * q - 3, yt * q, b[0] * q, lh), fill=EDGE + (90,))
+    for x, y, r in FG_MOTES:
+        c = cam.pt(np.array([x + 30 * math.sin(s * 0.7 + x), y + 20 * math.cos(s * 0.5 + y), zf]))
+        rr = r * 3 * q
+        d.ellipse((c[0] * q - rr, c[1] * q - rr, c[0] * q + rr, c[1] * q + rr), fill=(200, 230, 255, 40))
+    fg = fg.filter(ImageFilter.GaussianBlur(6)).resize(st.size, Image.BILINEAR)
+    st.alpha_composite(fg)
+
+
+def splash(st, cam, s):
+    """spray off the top of the wave"""
+    if not WAVE - 0.3 <= s < WAVE + 1.4:
+        return
+    d = ImageDraw.Draw(st)
+    k = clamp((s - WAVE + 0.4) / 1.2)
+    wx = lerp(ROOM_R + 300, ROOM_L - 100, k)
+    rng = np.random.default_rng(int(s * 60))
+    for _ in range(70):
+        t = rng.uniform(0.2, 2.6)
+        bx, by = wx + 260 * math.cos(t), 300 * math.sin(t) * (1 - k * 0.6)
+        u = rng.uniform(0, 0.4)
+        c = P(cam, bx - 300 * u, by + 260 * u - 900 * u * u, -230)
+        r = rng.uniform(3, 9) * cam.scale_at(np.array([bx, by, 0]))
+        ell(d, c[0], c[1], r, r, (230, 245, 255, int(rng.uniform(120, 220))))
+
+
 # ---------------------------------------------------------------- time
 def rate(s):
     r = 1.0
@@ -884,6 +1024,11 @@ def frame_story(t):
     if not room or s < 1.9:
         p = growth_pose(s)
         if min(cam.depth(v) for v in p.values()) > 100:
+            if not room:
+                contact_shadow(st, cam, p, s)
+                ov = Image.new("RGBA", st.size, (0, 0, 0, 0))
+                dust(ov, cam, s)
+                st.alpha_composite(ov)
             sp, g = draw_person(st, cam, p, GROW, g_expr(s), s)
             heads["GROWTH"] = (sp["head"], g, GROW)
     d = ImageDraw.Draw(st)
@@ -892,6 +1037,14 @@ def frame_story(t):
         for _ in range(140):
             x, y = rng.uniform(0, W), rng.uniform(0, H)
             line(d, [(x, y), (x - 8, y + 40)], (170, 190, 230, 110), 2)
+    ov = Image.new("RGBA", st.size, (0, 0, 0, 0))
+    if not room:
+        sparks(ov, cam, s)
+    else:
+        splash(ov, cam, s)
+    st.alpha_composite(ov)
+    if not room:
+        foreground(st, cam, s)
     if SMASH_T <= s < SMASH_T + 0.25 and not room:
         c = P(cam, WALL1_X, 180)
         glow_at(st, [c], 300 * cam.scale_at(np.array([WALL1_X, 180, 0])), (255, 255, 255), int(220 * (1 - (s - SMASH_T) / 0.25)), blur=0.5)
@@ -952,6 +1105,14 @@ def audio():
     on = ((tt >= video_of(SLOPE_T0)) & (tt < video_of(TOP_T))) | (tt >= video_of(ROOM3))
     out += (rain * on * 0.06)[:, None]
     burst(video_of(WAVE), 1.4, 40, 2500, 1.0, 61)
+    for t0, _, _ in LANDS:                                      # landing thuds
+        mix_in(out, tone(62, 0.25, (1, 2), a=0.002, d=0.2), video_of(t0), 0.45, 0.0)
+        burst(video_of(t0), 0.25, 60, 900, 0.35, int(t0 * 10) + 3)
+    for t0, _, _ in GRIPS:                                      # sparks: a bright crackle
+        burst(video_of(t0), 0.35, 2500, 9000, 0.25, int(t0 * 10) + 7)
+    for n in range(3):                                          # the swinging block: whooshes as it passes
+        at = G_DUCK + 0.3 + n * 0.85 - 0.15
+        burst(video_of(at), 0.45, 150, 1800, 0.35, 80 + n)
     for k in range(4):
         at = video_of(ROOM3 + 0.5 + k * 0.7)
         burst(at, 0.8, 30, 900, 0.5, 70 + k)

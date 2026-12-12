@@ -1,0 +1,246 @@
+{
+ "source": "/downloads/ref/f/f9.png  (reference frame, 720x1280, 30 fps)",
+ "figure_height_px": 273.0,
+ "frame": {
+  "top": 568,
+  "bottom": 841,
+  "left": 432,
+  "right": 519
+ },
+ "head_r": 20.15,
+ "points": {
+  "head": [
+   452.52,
+   588.62
+  ],
+  "neck": [
+   461.23,
+   622.81
+  ],
+  "hip": [
+   454.28,
+   700.69
+  ],
+  "el": [
+   479.91,
+   661.1
+  ],
+  "hl": [
+   515.26,
+   679.75
+  ],
+  "er": [
+   464.75,
+   601.56
+  ],
+  "hr": [
+   479.0,
+   582.47
+  ],
+  "kl": [
+   467.92,
+   777.65
+  ],
+  "fl": [
+   473.87,
+   828.66
+  ],
+  "kr": [
+   459.0,
+   778.0
+  ],
+  "fr": [
+   455.0,
+   820.0
+  ],
+  "tl": [
+   484.01,
+   836.96
+  ],
+  "tr": [
+   470.0,
+   831.0
+  ]
+ },
+ "radii": {
+  "head-neck": [
+   3.35,
+   3.35
+  ],
+  "neck-hip": [
+   7.19,
+   7.26
+  ],
+  "neck-el": [
+   5.95,
+   5.95
+  ],
+  "el-hl": [
+   5.15,
+   5.52
+  ],
+  "neck-er": [
+   4.0,
+   4.0
+  ],
+  "er-hr": [
+   3.19,
+   3.26
+  ],
+  "hip-kl": [
+   6.14,
+   6.12
+  ],
+  "kl-fl": [
+   5.23,
+   5.27
+  ],
+  "hip-kr": [
+   5.4,
+   5.58
+  ],
+  "kr-fr": [
+   4.56,
+   4.44
+  ],
+  "fl-tl": [
+   4.62,
+   4.46
+  ],
+  "fr-tr": [
+   3.81,
+   3.81
+  ]
+ },
+ "shade": {
+  "far": 0.42,
+  "far_leg": 0.46,
+  "far_foot": 0.52,
+  "seam": 0.32,
+  "seam_sigma_px": 0.9
+ },
+ "glow": {
+  "tight_amp": 0.38,
+  "tight_sigma": 0.9,
+  "wide_amp": 0.09,
+  "wide_sigma": 4.5,
+  "final_blur": 1.0
+ },
+ "fit": {
+  "outline_gap_mean_px": 0.85,
+  "iou": 0.854,
+  "note": "fitted by minimising the two-way outline distance at his resolution, threshold 140; radii carry a 0.93 factor so the drawn shape plus its bloom lands on his bloomed outline"
+ },
+ "seams": [
+  {
+   "name": "head-neck",
+   "bone": [
+    "head",
+    "neck"
+   ],
+   "t": 0.62,
+   "sigma": 1.4,
+   "half_r": 2.4,
+   "depth": 0.93
+  },
+  {
+   "name": "neck-shoulder",
+   "bone": [
+    "head",
+    "neck"
+   ],
+   "t": 0.9,
+   "sigma": 1.4,
+   "half_r": 2.6,
+   "depth": 0.97
+  },
+  {
+   "name": "shoulder-elbow",
+   "bone": [
+    "el",
+    "hl"
+   ],
+   "t": 0.0,
+   "sigma": 1.5,
+   "half_r": 2.4,
+   "depth": 0.012
+  },
+  {
+   "name": "elbow-hand",
+   "bone": [
+    "el",
+    "hl"
+   ],
+   "t": 1.0,
+   "sigma": 1.5,
+   "half_r": 2.4,
+   "depth": 0.09
+  },
+  {
+   "name": "hip",
+   "bone": [
+    "hip",
+    "kl"
+   ],
+   "t": 0.0,
+   "sigma": 1.5,
+   "half_r": 2.6,
+   "depth": 0.85
+  },
+  {
+   "name": "hip far",
+   "bone": [
+    "hip",
+    "kr"
+   ],
+   "t": 0.0,
+   "sigma": 1.5,
+   "half_r": 2.6,
+   "depth": 0.85
+  },
+  {
+   "name": "knee",
+   "bone": [
+    "kl",
+    "fl"
+   ],
+   "t": 0.0,
+   "sigma": 1.5,
+   "half_r": 2.2,
+   "depth": 0.01
+  },
+  {
+   "name": "knee far",
+   "bone": [
+    "kr",
+    "fr"
+   ],
+   "t": 0.0,
+   "sigma": 1.5,
+   "half_r": 2.2,
+   "depth": 0.0
+  },
+  {
+   "name": "ankle",
+   "bone": [
+    "fl",
+    "tl"
+   ],
+   "t": 0.0,
+   "sigma": 1.5,
+   "half_r": 2.2,
+   "depth": 0.012
+  },
+  {
+   "name": "ankle far",
+   "bone": [
+    "fr",
+    "tr"
+   ],
+   "t": 0.0,
+   "sigma": 1.5,
+   "half_r": 2.2,
+   "depth": 0.02
+  }
+ ]
+}

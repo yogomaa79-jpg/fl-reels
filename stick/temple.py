@@ -66,7 +66,7 @@ BZ = 40.0                                    # its lane (behind them)
 SMASH = 7.6                                  # crusher 1 comes down on it
 
 # ---------------------------------------------------------------- the story (story seconds)
-PRE = 2.0                                    # the opening: at the entrance, the boulder comes, RUN!
+PRE = 0.0                                    # (no extra opening: it starts on the run, like the reference)
 NOW = 6.25
 F_EDGE, NO, JUMPS, D_JUMP, F_JUMP = 7.95, 8.0, 8.9, 9.1, 10.0
 D_CLIMB0, D_CLIMB1 = 10.9, 12.9
@@ -165,7 +165,8 @@ def move(kind, u, dur, a, z):
         ct = lerp(0.95, 1.85, k)
         p = pose3(JUMP, ct, (a[0] + jump_x(ct), z), 0.0, S)
         low = min(v[1] for v in pose3(JUMP, 0.95, (0, 0), 0.0, S).values())
-        return shift(p, dy=a[1] - low)
+        air = clamp((ct - 1.12) / (1.62 - 1.12))            # the flight part of the capture
+        return shift(p, dy=a[1] - low + 95 * math.sin(math.pi * air))   # a clear arc over the gap
     if kind == "climb":               # a = (x, y0, y1) - the hip rises, the ladder capture loops
         p = loop(LADDER, 2.1, 3.1, u * (3.1 / 2.2) * (2.0 / dur) * 1.4, (a[0], z), 0.0, 0.2)
         hy = lerp(a[1] + 145, a[2] + 60, smooth(k))
@@ -605,11 +606,10 @@ def bubble(dd, x, y, txt, col, size=42, pop=1.0):
     PW.spaced(dd, x, y - size * 0.56, txt, f, (250, 250, 252, 255), 3)
 
 
-SAYS = [("OBS", -0.9, -0.1, "MOVE!"), ("MOT", 1.9, 2.7, "EASY!"), ("FEAR", 1.6, 2.6, "WAIT..."), ("DIS", 3.0, 4.0, "WAIT FOR IT..."),
-        ("FEAR", 4.3, 5.2, "I CAN'T GO..."), ("FEAR", 5.75, 6.25, "AAAH!"), ("DIS", NOW, NOW + 0.7, "NOW!"),
-        ("FEAR", NO, NO + 0.9, "NO NO NO!"), ("DIS", JUMPS, JUMPS + 1.0, "JUMP!"), ("MOT", FIRST1 + 0.1, GIVE_UP - 0.1, "I CAN'T."),
-        ("DIS", D_CLIMB1 + 0.4, D_CLIMB1 + 1.4, "CLIMB!"), ("DIS", 14.6, 15.7, "DON'T LOOK DOWN!"), ("DIS", 16.0, 16.8, "ALMOST THERE!"),
-        ("FEAR", 18.4, 19.2, "I CAN'T..."), ("DIS", 19.2, 19.8, "GO!")]
+SAYS = [("MOT", 1.9, 2.7, "EASY!"), ("FEAR", 1.6, 2.6, "WAIT..."), ("FEAR", 4.3, 5.2, "I CAN'T!"), ("FEAR", 5.75, 6.25, "AAAH!"),
+        ("DIS", NOW, NOW + 0.7, "NOW!"), ("FEAR", NO, NO + 0.9, "NO NO NO!"), ("DIS", JUMPS, JUMPS + 1.0, "JUMP!"),
+        ("MOT", FIRST1 + 0.1, GIVE_UP - 0.1, "I CAN'T."), ("DIS", D_CLIMB1 + 0.4, D_CLIMB1 + 1.4, "CLIMB!"),
+        ("DIS", 14.6, 15.7, "DON'T LOOK DOWN!"), ("DIS", 19.0, 19.8, "GO!")]
 
 
 def hud(im, s, heads):
@@ -627,9 +627,6 @@ def hud(im, s, heads):
         if n > 1 and t0 <= s < t0 + 1.2 and not (FIRST0 <= s < FIRST1 + 0.2):   # the stage name, big
             a = smooth(prog(s, t0, t0 + 0.2)) * (1 - smooth(prog(s, t0 + 0.9, t0 + 1.2)))
             PW.spaced(dd, W / 2, 330, nm, font(BOLD, 84), (255, 255, 255, int(255 * a)), 6)
-    if -0.5 <= s < 0.4:
-        a = smooth(prog(s, -0.5, -0.35)) * (1 - smooth(prog(s, 0.2, 0.4)))
-        PW.spaced(dd, W / 2, 380, "RUN!", font(BOLD, int(190 * (1 + 0.2 * max(0.0, 1 - (s + 0.5) / 0.15)))), (255, 80, 60, int(255 * a)), 8)
     for who, t0, t1, txt in SAYS:
         if t0 <= s < t1 and who in heads:
             x, y, g = heads[who]
@@ -637,8 +634,9 @@ def hud(im, s, heads):
                 pop = 1 + 0.3 * max(0.0, 1 - (s - t0) / 0.12)
                 bubble(dd, x, y - 60 - 70 * g, txt, colour_of(who, s), pop=pop)
     for t0, big, small, col in ((FIRST0 + 0.2, "1ST", "", COL["OBS"]), (F_DIVE1 + 0.05, "2ND", "", COURAGE), (D_DIVE1 + 0.3, "3RD", "+1 SAVED", COL["DIS"])):
-        if t0 <= s < t0 + 1.4:
-            a = smooth(prog(s, t0, t0 + 0.12)) * (1 - smooth(prog(s, t0 + 1.1, t0 + 1.4)))
+        t1 = FIRST1 if big == "1ST" else t0 + 1.4
+        if t0 <= s < t1:
+            a = smooth(prog(s, t0, t0 + 0.12)) * (1 - smooth(prog(s, t1 - 0.3, t1)))
             sz = int(170 * (1 + 0.25 * max(0.0, 1 - (s - t0) / 0.15)))
             PW.spaced(dd, W / 2, 430, big, font(BOLD, sz), (255, 255, 255, int(255 * a)), 6)
             if small:

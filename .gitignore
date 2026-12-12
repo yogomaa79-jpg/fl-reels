@@ -5,3 +5,4 @@ __pycache__/
 stick/out/
 stick/drill/_pieces/
 /share/
+*.mp4.wav

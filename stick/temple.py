@@ -238,7 +238,6 @@ def focus(who, s, dx=80.0, dy=0.0):
 
 
 SHOTS = [   # (from, target fn, zoom, cut?) - a flat side view that follows the action, like a side-scroller
-    (-PRE, lambda s: np.array([lerp(-420.0, -150.0, smooth(clamp((s + PRE) / PRE))), 260.0, 0.0]), 0.78, False),
     (0.0, lambda s: (focus("DIS", s, 160) + focus("OBS", s, 160)) / 2 + np.array([0, 60, 0]), 1.2, False),
     (1.0, lambda s: focus("OBS", s, 160, 60), 1.35, False),
     (2.1, lambda s: np.array([420.0, 230.0, 0.0]), 0.95, False),
@@ -789,7 +788,7 @@ def audio():
 def main():
     os.makedirs(os.path.join(HERE, "temple"), exist_ok=True)
     if "--stills" in sys.argv:
-        ss = [-1.6, -0.3, 1.3, 1.8, 3.4, 4.6, 5.9, NOW + 0.3, SMASH + 0.1, NO + 0.3, JUMPS + 0.5, F_JUMP + 0.4, 11.2, FIRST0 + 0.4,
+        ss = [0.3, 0.9, 1.3, 1.8, 3.4, 4.6, 5.9, NOW + 0.3, SMASH + 0.1, NO + 0.3, JUMPS + 0.5, F_JUMP + 0.4, 11.2, FIRST0 + 0.4,
               GIVE_UP + 0.3, 15.2, 16.3, 18.6, COURAGE_T + 0.2, F_DIVE0 + 0.3, D_DIVE0 + 0.35, END_CARD + 2.0]
         ts = [float(a) for a in sys.argv[2:]] or [video_of(x) for x in ss]
         cols = 6
